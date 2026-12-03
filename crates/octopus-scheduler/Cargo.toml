@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 arrow-flight.workspace = true
+ballista-executor.workspace = true
 ballista-flight-sql.workspace = true
 ballista-scheduler.workspace = true
 tonic.workspace = true

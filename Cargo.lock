@@ -3703,6 +3703,7 @@ name = "octopus-scheduler"
 version = "0.1.0"
 dependencies = [
  "arrow-flight",
+ "ballista-executor",
  "ballista-flight-sql",
  "ballista-scheduler",
  "tonic",
@@ -3713,6 +3714,7 @@ dependencies = [
 name = "octopus-session"
 version = "0.1.0"
 dependencies = [
+ "ballista-core",
  "datafusion",
 ]
 
