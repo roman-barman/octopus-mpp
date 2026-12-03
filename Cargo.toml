@@ -22,8 +22,9 @@ repository = "https://github.com/roman-barman/octopus-mpp"
 # (`datafusion-common`, `arrow-array`, `deltalake-core`, ...) are caret
 # requirements, so the committed `Cargo.lock` is what holds their exact
 # versions; a `cargo update` that pulls in a second DataFusion or Arrow is
-# caught by the `deny` gate (`multiple-versions`). `deltalake` 1.1 is the delta-rs release built
-# for DataFusion 55, Arrow 59, and `object_store` 0.13 (v1 design, Context).
+# caught by the `deny` gate (`multiple-versions`). `deltalake` 1.1 is the
+# delta-rs release built for DataFusion 55, Arrow 59, and `object_store` 0.13
+# (v1 design, Context).
 # Ballista's default `build-binary` feature builds Ballista's own command-line
 # binaries (clap, mimalloc, log appenders); octopus-mpp has its own binaries,
 # so it is off. The scheduler keeps the REST API (mounted under `/api`) and

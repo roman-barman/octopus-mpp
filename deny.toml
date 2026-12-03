@@ -26,10 +26,14 @@ ignore = [
     # which requires quick-xml ^0.39; object_store 0.13 is the version
     # DataFusion 55, Ballista 55, and deltalake 1.1 are built for. object_store
     # parses XML only from responses of the S3 endpoint in our configuration,
-    # never from client input: the `parquet-s3-source` spec requires the
-    # endpoint and credentials to come only from process configuration, never
-    # from SQL `SET` or table `OPTIONS`. If that ever changes, revisit these. Remove both entries with the move to
-    # object_store 0.14 (owner decision 2026-12-03).
+    # never from client input. This holds while (a) the endpoint is set only
+    # per process, as the `parquet-s3-source` spec configures it, and no table
+    # `OPTIONS` or SQL `SET` can choose one (the spec forbids that explicitly
+    # only for credentials), and (b) credentials are the static keys of
+    # `[storage.s3]` (design D5), so object_store never parses STS responses
+    # (web identity, assume role). Revisit these entries if either changes.
+    # Remove both with the move to object_store 0.14 (owner decision
+    # 2026-12-03).
     { id = "RUSTSEC-2026-0194", reason = "quick-xml ^0.39 pinned by object_store 0.13; XML only from the configured S3 endpoint" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml ^0.39 pinned by object_store 0.13; XML only from the configured S3 endpoint" },
 ]
