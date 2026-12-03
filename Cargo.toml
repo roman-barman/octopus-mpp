@@ -16,9 +16,13 @@ repository = "https://github.com/roman-barman/octopus-mpp"
 # Shared, pinned dependency versions. Ballista, DataFusion, Arrow, and
 # delta-rs are pinned here and upgraded together in a dedicated change.
 [workspace.dependencies]
-# The coupled engine set: pinned exactly (`=`), because Ballista and delta-rs
-# each require one DataFusion major and one Arrow major and `Cargo.lock` must
-# hold a single version of each. `deltalake` 1.1 is the delta-rs release built
+# The coupled engine set: the crates we name are pinned exactly (`=`), because
+# Ballista and delta-rs each require one DataFusion major and one Arrow major
+# and `Cargo.lock` must hold a single version of each. Their own dependencies
+# (`datafusion-common`, `arrow-array`, `deltalake-core`, ...) are caret
+# requirements, so the committed `Cargo.lock` is what holds their exact
+# versions; a `cargo update` that pulls in a second DataFusion or Arrow is
+# caught by the `deny` gate (`multiple-versions`). `deltalake` 1.1 is the delta-rs release built
 # for DataFusion 55, Arrow 59, and `object_store` 0.13 (v1 design, Context).
 # Ballista's default `build-binary` feature builds Ballista's own command-line
 # binaries (clap, mimalloc, log appenders); octopus-mpp has its own binaries,
