@@ -8,6 +8,11 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+arrow-flight.workspace = true
+ballista-flight-sql.workspace = true
+ballista-scheduler.workspace = true
+tonic.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true

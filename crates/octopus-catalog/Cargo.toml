@@ -8,6 +8,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+datafusion.workspace = true
+deltalake.workspace = true
+rusqlite.workspace = true
 
 [lints]
 workspace = true

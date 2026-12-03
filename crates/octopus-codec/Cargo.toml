@@ -8,6 +8,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+ballista-core.workspace = true
+datafusion.workspace = true
+datafusion-proto.workspace = true
 
 [lints]
 workspace = true

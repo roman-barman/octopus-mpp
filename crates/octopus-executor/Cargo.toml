@@ -8,6 +8,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+ballista-executor.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true

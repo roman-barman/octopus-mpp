@@ -6,7 +6,7 @@ The built-in, persistent table catalog.
 definitions. It defines the `CatalogStore` trait and its SQLite
 implementation, exposes the stored tables to DataFusion through
 `CatalogProvider`/`SchemaProvider`, builds `TableProvider`s for Parquet
-(`ListingTable`) and Delta Lake (`DeltaTableProvider`) at planning time, and
+(`ListingTable`) and Delta Lake (`DeltaScanNext`) at planning time, and
 executes catalog DDL (`CREATE EXTERNAL TABLE`, `DROP TABLE`, `CREATE/DROP
 SCHEMA`, `ALTER TABLE ... REFRESH SCHEMA`) including Parquet schema inference.
 

@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+object_store.workspace = true
 
 [lints]
 workspace = true
