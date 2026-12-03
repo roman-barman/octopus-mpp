@@ -16,6 +16,32 @@ repository = "https://github.com/roman-barman/octopus-mpp"
 # Shared, pinned dependency versions. Ballista, DataFusion, Arrow, and
 # delta-rs are pinned here and upgraded together in a dedicated change.
 [workspace.dependencies]
+# The coupled engine set: pinned exactly (`=`), because Ballista and delta-rs
+# each require one DataFusion major and one Arrow major and `Cargo.lock` must
+# hold a single version of each. `deltalake` 1.1 is the delta-rs release built
+# for DataFusion 55, Arrow 59, and `object_store` 0.13 (v1 design, Context).
+# Ballista's default `build-binary` feature builds Ballista's own command-line
+# binaries (clap, mimalloc, log appenders); octopus-mpp has its own binaries,
+# so it is off. The scheduler keeps the REST API (mounted under `/api`) and
+# Ballista's Flight SQL service (design D3, D7), plus `tracing`: in Ballista 55
+# the REST API code logs through `tracing`, which only `build-binary` enables.
+ballista-core = "=55.0.0"
+ballista-executor = { version = "=55.0.0", default-features = false, features = ["arrow-ipc-optimizations"] }
+ballista-flight-sql = "=55.0.0"
+ballista-scheduler = { version = "=55.0.0", default-features = false, features = ["rest-api", "flight-sql", "tracing"] }
+datafusion = "=55.3.0"
+datafusion-proto = "=55.3.0"
+arrow = "=59.3.3"
+arrow-flight = "=59.3.3"
+deltalake = { version = "=1.1.2", default-features = false, features = ["datafusion", "s3"] }
+object_store = { version = "=0.13.2", features = ["aws"] }
+
+# Services and storage around the engine: kept on the minor that Ballista
+# uses (tonic 0.14, axum 0.8), exact versions fixed by `Cargo.lock`.
+axum = "0.8.9"
+tonic = "0.14"
+rusqlite = { version = "0.43", features = ["bundled"] }
+tracing = "0.1.44"
 
 # Lints every crate inherits with `[lints] workspace = true`. Warnings stay
 # warnings in a local `cargo build`; CI and the documented commands pass
