@@ -96,8 +96,12 @@ The results of a finished statement SHALL remain retrievable for the configured 
 - **THEN** all rows of the result are returned
 
 #### Scenario: Retention elapsed
-- **WHEN** a client fetches a page after the result retention has elapsed
-- **THEN** the request fails with a clear error and returns no partial page
+- **WHEN** a client requests a page that has not been served yet after the result retention has elapsed
+- **THEN** the request fails with HTTP 410, a message naming the result retention, and no rows
+
+#### Scenario: Retry of the current page after retention
+- **WHEN** the result retention elapses after a page was served and the client fetches that same page again
+- **THEN** the same page is returned
 
 ### Requirement: Catalog endpoints
 The gateway SHALL expose `GET|POST /v1/catalog/schemas`, `DELETE /v1/catalog/schemas/{schema}[?cascade=true]`, `GET|POST /v1/catalog/schemas/{schema}/tables`, and `GET|DELETE /v1/catalog/schemas/{schema}/tables/{table}` plus `POST .../tables/{table}/refresh`, with the same semantics and role checks as the SQL DDL.

@@ -58,7 +58,7 @@ Each executor SHALL bound the memory used by query tasks to a configured pool, S
 
 #### Scenario: Large sort within limits
 - **WHEN** a query sorts more data than fits in the executor memory pool
-- **THEN** the query completes by spilling to the configured work directory
+- **THEN** the query completes by spilling to the configured spill directory
 
 #### Scenario: Memory exhausted without spill
 - **WHEN** a hash join build side exceeds the available pool
