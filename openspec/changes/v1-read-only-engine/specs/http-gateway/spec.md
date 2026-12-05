@@ -101,7 +101,7 @@ The results of a finished statement SHALL remain retrievable for the configured 
 
 #### Scenario: Executor holding the result stopped
 - **WHEN** an executor holding a partition of a finished statement stops and the client then requests a page from that partition
-- **THEN** the request fails within the configured timeouts with an error naming the executor, and does not hang
+- **THEN** the request fails within `http.page_fetch_timeout_secs` with an error naming the executor, and does not hang
 
 #### Scenario: Retry of the current page after retention
 - **WHEN** the result retention elapses after a page was served and the client fetches that same page again
