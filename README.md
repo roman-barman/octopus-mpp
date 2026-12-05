@@ -46,6 +46,11 @@ clients (DataGrip / ADBC / curl)
                  Parquet · Delta Lake
 ```
 
+More detail, and the reasons behind it:
+
+- [`docs/architecture.md`](docs/architecture.md) — components, crates, ports, and (as they are built) the query lifecycle and the Ballista extension points we use
+- [`docs/adr/`](docs/adr/) — architecture decision records: [ADR-0001](docs/adr/0001-ballista-as-dependency.md) Ballista as a dependency, [ADR-0002](docs/adr/0002-workspace-layout.md) workspace layout
+
 ## How work is organized
 
 Development follows [OpenSpec](https://github.com/Fission-AI/OpenSpec): every piece of work is a *change* with a proposal, specs, design, and tasks under `openspec/changes/`, implemented task by task, then archived into `openspec/specs/` as the living specification of the system. The `openspec` CLI validates the artifacts; the `/opsx:*` commands in `.claude/` drive the workflow.
