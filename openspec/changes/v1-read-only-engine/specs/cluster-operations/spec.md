@@ -32,6 +32,10 @@ The system SHALL provide a `octopus-executor` executable that registers with a s
 - **WHEN** the executor starts and the scheduler is not reachable
 - **THEN** the executor retries registration for the configured connect timeout and exits with a non-zero status and a clear error if the timeout elapses
 
+#### Scenario: Overlapping executor directories rejected
+- **WHEN** an executor configuration sets `spill_dir` equal to `work_dir`, or one inside the other
+- **THEN** the executor exits with a non-zero status before registering, with an error naming both keys
+
 ### Requirement: Configuration sources
 Each process SHALL read a single TOML configuration file and SHALL allow any value to be overridden by an environment variable, with environment variables taking precedence.
 

@@ -89,7 +89,7 @@ A statement whose results are not fetched within a configured idle timeout SHALL
 - **THEN** the query is cancelled if running and its result pages are no longer retrievable
 
 ### Requirement: Result retention
-The results of a finished statement SHALL remain retrievable for the configured result retention after the query finishes, unless the statement expires, is deleted, or is read to its last page first; after that they SHALL be released.
+The results of a finished statement SHALL remain retrievable for the configured result retention after the query finishes, unless the statement expires, is deleted, or is read to its last page first; after that they SHALL be released. A result lives no longer than the executors that hold its partitions: a page that needs a partition on an executor that has stopped or been lost SHALL fail with an error naming that executor.
 
 #### Scenario: Read within retention
 - **WHEN** a client fetches every page of a finished statement within the result retention
@@ -98,6 +98,10 @@ The results of a finished statement SHALL remain retrievable for the configured 
 #### Scenario: Retention elapsed
 - **WHEN** a client requests a page that has not been served yet after the result retention has elapsed
 - **THEN** the request fails with HTTP 410, a message naming the result retention, and no rows
+
+#### Scenario: Executor holding the result stopped
+- **WHEN** an executor holding a partition of a finished statement stops and the client then requests a page from that partition
+- **THEN** the request fails within the configured timeouts with an error naming the executor, and does not hang
 
 #### Scenario: Retry of the current page after retention
 - **WHEN** the result retention elapses after a page was served and the client fetches that same page again
