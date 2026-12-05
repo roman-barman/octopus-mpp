@@ -17,6 +17,10 @@ The system SHALL provide a `octopus-scheduler` executable that plans queries, co
 - **WHEN** the configuration file is missing a required field or contains an unknown key
 - **THEN** the process exits with a non-zero status and an error naming the offending key before binding any port
 
+#### Scenario: Inconsistent timeouts rejected
+- **WHEN** `http.statement_idle_timeout_secs` is not less than `cluster.result_retention_secs`
+- **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming both keys
+
 ### Requirement: Executor process
 The system SHALL provide a `octopus-executor` executable that registers with a scheduler, executes assigned tasks, and serves shuffle and result data to the cluster.
 
