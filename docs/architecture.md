@@ -20,7 +20,9 @@ octopus-mpp is two processes built on [Ballista](https://datafusion.apache.org/b
   does not have: the persistent catalog, authentication, the Flight SQL
   endpoint on its own port, and the HTTP gateway. It plans every query.
 - **`octopus-executor`** embeds the Ballista executor with the same storage
-  configuration and plan codecs, so any executor can run any scan.
+  configuration and plan codecs, so any executor can run a Parquet scan. How
+  Delta scans reach executors is an open decision, taken at the start of task
+  group 9 (design D8, Open Questions).
 
 The code is a Cargo workspace of nine crates, one responsibility each
 ([ADR-0002](adr/0002-workspace-layout.md)):
@@ -60,9 +62,9 @@ clients (DataGrip / ADBC / curl)
 
 ## Ports
 
-The scheduler serves three ports, the executor serves its own Ballista ports
-and a health port. Only the client-facing ports are published outside the
-cluster network.
+This is the target layout of v1. The scheduler serves three ports, the
+executor serves its own Ballista ports and a health port. Only the
+client-facing ports are published outside the cluster network.
 
 | Process | Port (config key) | Default | Protocol | Audience |
 |---|---|---|---|---|
@@ -70,11 +72,16 @@ cluster network.
 | scheduler | `flight_sql.bind_port` | 50060 | Arrow Flight SQL (gRPC) | clients |
 | scheduler | `http.bind_port` | 8080 | HTTP: `/v1/*`, `/api/*`, `/ui`, `/metrics`, probes | clients, operators |
 | executor | Ballista executor ports (`bind_*`) | Ballista defaults | Ballista gRPC and Flight (shuffle) | scheduler and other executors |
-| executor | Ballista health port | Ballista default | HTTP: `/healthz`, `/readyz` | orchestrator |
+| executor | `bind_health_port` | Ballista default | HTTP: `/healthz`, `/readyz` | orchestrator |
 
 Ballista mounts its Flight SQL service on the cluster port; octopus-mpp serves
 it on a separate port instead and refuses client RPCs on the cluster port, so
-the cluster port carries executor traffic only (design D3). The exact executor
+the cluster port carries executor traffic only (design D3). Two things are not
+there yet. Whether both can be built from public Ballista items is checked in
+task 6.4; if not, they become upstream items D12-a and D12-f. Until task group
+6 lands, the `--standalone` mode and the development Compose override
+(`compose.dev.yml`) use Ballista's built-in, unauthenticated Flight SQL on the
+cluster port, and the override publishes that port on localhost. The exact executor
 keys and defaults are fixed by the configuration task (2.1) and documented in
 `docs/operations.md`, which task 2.3 creates.
 

@@ -39,7 +39,9 @@ The rules that keep the layout honest:
   must agree on over the wire. Both binaries install them, so they cannot live
   in `octopus-session` or `octopus-catalog` without dragging those crates into
   the executor. `octopus-codec` depends only on `octopus-config` and
-  `octopus-storage` (owner decision, 2026-11-11).
+  `octopus-storage` (owner decision, 2026-11-11). Design D8 drops the
+  `octopus-storage` edge if task 9.2 shows the Delta codec does not need the
+  storage options; that would be recorded in a new ADR.
 - **The executor links only `octopus-config`, `octopus-storage`, and
   `octopus-codec`.** It never links the catalog, authentication, sessions, or
   the gateway: everything it executes arrives as a serialized plan.
