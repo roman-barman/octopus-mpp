@@ -4,8 +4,9 @@ This document describes how octopus-mpp is put together: which processes run,
 which crates they are built from, which ports they serve, and how a query
 travels from a client to the executors and back. It is the entry point for a
 reader of the code; the decisions behind it are recorded as ADRs in
-[`adr/`](adr/), and the full v1 design is in
-[`openspec/changes/v1-read-only-engine/design.md`](../openspec/changes/v1-read-only-engine/design.md).
+[`adr/`](adr/), and the full v1 design is `design.md` of the OpenSpec change
+`v1-read-only-engine` (under `openspec/changes/`, and under
+`openspec/changes/archive/` once the change is archived).
 
 This is a skeleton written before the engine code exists. Sections marked
 *placeholder* are filled in by the tasks that build the parts they describe.
@@ -75,7 +76,7 @@ Ballista mounts its Flight SQL service on the cluster port; octopus-mpp serves
 it on a separate port instead and refuses client RPCs on the cluster port, so
 the cluster port carries executor traffic only (design D3). The exact executor
 keys and defaults are fixed by the configuration task (2.1) and documented in
-`docs/operations.md`.
+`docs/operations.md`, which task 2.3 creates.
 
 ## Query lifecycle
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-06, amended before implementation on 2026-11-11 (the `octopus-codec` crate)
-- Source: design D2 and D8 of [`v1-read-only-engine`](../../openspec/changes/v1-read-only-engine/design.md)
+- Source: design D2 and D8 of the OpenSpec change `v1-read-only-engine` (`openspec/changes/v1-read-only-engine/design.md` until the change is archived, then under `openspec/changes/archive/`)
 
 ## Context
 

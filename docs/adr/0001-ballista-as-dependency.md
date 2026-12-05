@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-06
-- Source: design D1 of [`v1-read-only-engine`](../../openspec/changes/v1-read-only-engine/design.md)
+- Source: design D1 of the OpenSpec change `v1-read-only-engine` (`openspec/changes/v1-read-only-engine/design.md` until the change is archived, then under `openspec/changes/archive/`)
 
 ## Context
 
@@ -33,8 +33,9 @@ the owner's approval is the change aligned with the maintainers, implemented
 on a pinned branch under our control, reviewed by the owner, and proposed
 upstream. Until it is merged and released, `Cargo.toml` pins that branch.
 Items upstream does not want stay as local patches, listed in
-`docs/upstream-patches.md` and rebased on each Ballista release. The items
-known at design time are listed in design D12.
+`docs/upstream-patches.md` (created with the first such patch) and rebased on
+each Ballista release. The items known at design time are listed in design
+D12 of the same change (see Source).
 
 ## Consequences
 
