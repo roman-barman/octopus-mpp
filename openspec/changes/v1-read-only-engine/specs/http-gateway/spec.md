@@ -88,6 +88,17 @@ A statement whose results are not fetched within a configured idle timeout SHALL
 - **WHEN** a client submits a query and makes no further request for the idle timeout
 - **THEN** the query is cancelled if running and its result pages are no longer retrievable
 
+### Requirement: Result retention
+The results of a finished statement SHALL remain retrievable for the configured result retention after the query finishes, unless the statement expires, is deleted, or is read to its last page first; after that they SHALL be released.
+
+#### Scenario: Read within retention
+- **WHEN** a client fetches every page of a finished statement within the result retention
+- **THEN** all rows of the result are returned
+
+#### Scenario: Retention elapsed
+- **WHEN** a client fetches a page after the result retention has elapsed
+- **THEN** the request fails with a clear error and returns no partial page
+
 ### Requirement: Catalog endpoints
 The gateway SHALL expose `GET|POST /v1/catalog/schemas`, `DELETE /v1/catalog/schemas/{schema}[?cascade=true]`, `GET|POST /v1/catalog/schemas/{schema}/tables`, and `GET|DELETE /v1/catalog/schemas/{schema}/tables/{table}` plus `POST .../tables/{table}/refresh`, with the same semantics and role checks as the SQL DDL.
 
