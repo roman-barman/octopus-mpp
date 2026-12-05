@@ -1,0 +1,101 @@
+# Architecture
+
+This document describes how octopus-mpp is put together: which processes run,
+which crates they are built from, which ports they serve, and how a query
+travels from a client to the executors and back. It is the entry point for a
+reader of the code; the decisions behind it are recorded as ADRs in
+[`adr/`](adr/), and the full v1 design is in
+[`openspec/changes/v1-read-only-engine/design.md`](../openspec/changes/v1-read-only-engine/design.md).
+
+This is a skeleton written before the engine code exists. Sections marked
+*placeholder* are filled in by the tasks that build the parts they describe.
+
+## Components
+
+octopus-mpp is two processes built on [Ballista](https://datafusion.apache.org/ballista/)
+55, which is used as a dependency, not a fork ([ADR-0001](adr/0001-ballista-as-dependency.md)).
+
+- **`octopus-scheduler`** embeds the Ballista scheduler and adds what Ballista
+  does not have: the persistent catalog, authentication, the Flight SQL
+  endpoint on its own port, and the HTTP gateway. It plans every query.
+- **`octopus-executor`** embeds the Ballista executor with the same storage
+  configuration and plan codecs, so any executor can run any scan.
+
+The code is a Cargo workspace of nine crates, one responsibility each
+([ADR-0002](adr/0002-workspace-layout.md)):
+
+| Crate | Responsibility |
+|---|---|
+| `octopus-config` | TOML and environment configuration types for both processes; validation and secret redaction |
+| `octopus-storage` | the object store registry for `s3://` (MinIO) and `file://`, built from configuration |
+| `octopus-codec` | what the scheduler and the executors must agree on over the wire: the plan codecs and the `OctopusOptions` config extension |
+| `octopus-catalog` | the persistent catalog (SQLite), DataFusion catalog and schema providers, table providers for Parquet and Delta, DDL handling |
+| `octopus-auth` | users and roles, password verification, the token store, the Flight SQL authenticator and HTTP middleware |
+| `octopus-session` | builds a DataFusion session per client session with our catalog, storage, and options; intercepts DDL and session statements |
+| `octopus-gateway` | the HTTP API: statements, paged results, catalog endpoints, monitoring passthrough |
+| `octopus-scheduler` | binary: wiring only |
+| `octopus-executor` | binary: wiring only; links only `octopus-config`, `octopus-storage`, and `octopus-codec` |
+
+Which crate may depend on which is enforced by the `deps` CI gate; the allowed
+edges are listed in the "Crate dependency direction" requirement of
+[`openspec/specs/ci-quality-gates/spec.md`](../openspec/specs/ci-quality-gates/spec.md).
+
+```
+clients (DataGrip / ADBC / curl)
+        │ Flight SQL (gRPC)        │ HTTP /v1, /api, /ui
+        ▼                          ▼
+┌───────────────────────── octopus-scheduler ─────────────────────────┐
+│  auth · sessions · catalog (SQLite) · gateway · Ballista scheduler  │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │ cluster-internal gRPC
+                 ┌─────────────────┴─────────────────┐
+                 ▼                                   ▼
+         octopus-executor                     octopus-executor
+   (Ballista executor + storage + codecs)
+                 │                                   │
+                 └──────────── S3 / MinIO ───────────┘
+                        Parquet · Delta Lake
+```
+
+## Ports
+
+The scheduler serves three ports, the executor serves its own Ballista ports
+and a health port. Only the client-facing ports are published outside the
+cluster network.
+
+| Process | Port (config key) | Default | Protocol | Audience |
+|---|---|---|---|---|
+| scheduler | `cluster.bind_port` | 50050 | Ballista gRPC (executor API) | executors only |
+| scheduler | `flight_sql.bind_port` | 50060 | Arrow Flight SQL (gRPC) | clients |
+| scheduler | `http.bind_port` | 8080 | HTTP: `/v1/*`, `/api/*`, `/ui`, `/metrics`, probes | clients, operators |
+| executor | Ballista executor ports (`bind_*`) | Ballista defaults | Ballista gRPC and Flight (shuffle) | scheduler and other executors |
+| executor | Ballista health port | Ballista default | HTTP: `/healthz`, `/readyz` | orchestrator |
+
+Ballista mounts its Flight SQL service on the cluster port; octopus-mpp serves
+it on a separate port instead and refuses client RPCs on the cluster port, so
+the cluster port carries executor traffic only (design D3). The exact executor
+keys and defaults are fixed by the configuration task (2.1) and documented in
+`docs/operations.md`.
+
+## Query lifecycle
+
+*Placeholder.* Filled in by task 11.3: the path of one query from the client
+through authentication, the session, the planner, the Ballista scheduler, and
+the executors, back to the client, with the code that handles each step.
+
+## Ballista and DataFusion extension points
+
+*Placeholder.* Every Ballista or DataFusion trait or hook that octopus-mpp
+implements or installs is listed here with the reason, as the project rules
+require. Each task that adds one adds its row; task 11.3 verifies that the list
+matches the code.
+
+| Extension point | Implemented in | Why |
+|---|---|---|
+
+## Decisions
+
+| ADR | Title |
+|---|---|
+| [0001](adr/0001-ballista-as-dependency.md) | Ballista as a dependency |
+| [0002](adr/0002-workspace-layout.md) | Workspace layout |
