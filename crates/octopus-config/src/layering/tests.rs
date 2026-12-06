@@ -147,6 +147,7 @@ fn a_wrong_type_names_the_key_but_not_the_value() {
 fn an_unknown_key_in_the_file_is_named_with_its_table() {
     let message = error("[cluster]\nbind_port = 1\nbind_prot = 2\n", &[]);
     assert!(message.contains("`cluster.bind_prot`"), "{message}");
+    assert!(message.contains("unknown field"), "{message}");
 }
 
 #[test]

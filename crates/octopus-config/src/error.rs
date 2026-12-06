@@ -9,12 +9,13 @@
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// The configuration file could not be read.
-    #[error("cannot read configuration file {path}: {source}")]
+    #[error("cannot read configuration file {path}: {cause}")]
     Read {
         /// The path that was given on the command line.
         path: String,
-        /// The underlying I/O error.
-        source: std::io::Error,
+        /// The underlying I/O error. Not named `source`, so that it is not
+        /// also reported as the error's source and printed twice.
+        cause: std::io::Error,
     },
 
     /// The file is not valid TOML. Only the position and the parser's
