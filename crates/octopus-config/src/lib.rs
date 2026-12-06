@@ -6,7 +6,11 @@
 //! `Debug` output.
 //!
 //! - [`layering`] assembles file and environment and deserializes the result;
-//! - [`SecretString`] holds a secret value;
+//! - [`SecretString`] (re-exported from `secrecy`) holds a secret value:
+//!   `Debug` prints `[REDACTED]`, there is no `Display` or `Serialize`, the
+//!   value is read with [`ExposeSecret::expose_secret`], and its memory is
+//!   wiped on drop. It has no `==`: comparing a credential a client sent
+//!   needs a constant-time check;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
 //! The process structs (scheduler, executor) and their cross-field
@@ -14,7 +18,6 @@
 
 mod error;
 pub mod layering;
-mod secret;
 
 pub use error::ConfigError;
-pub use secret::SecretString;
+pub use secrecy::{ExposeSecret, SecretString};
