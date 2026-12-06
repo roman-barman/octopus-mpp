@@ -4,10 +4,10 @@
 //!
 //! 1. the TOML file is parsed into an untyped [`toml::Table`];
 //! 2. every `OCTOPUS_*` environment variable replaces (or adds) one key of
-//!    that table, so the environment wins over the file ([`apply_env`]);
+//!    that table, so the environment wins over the file (`apply_env`);
 //! 3. the table is deserialized into the process's struct, whose
 //!    `#[serde(deny_unknown_fields)]` rejects unknown keys
-//!    ([`deserialize`]).
+//!    (`deserialize`).
 //!
 //! An environment variable name cannot be turned back into a key by splitting
 //! on `_`, because keys contain `_` themselves (`OCTOPUS_CLUSTER_BIND_PORT`
@@ -139,7 +139,7 @@ pub fn process_env(
 /// are both `OCTOPUS_A_B_C`, so the variable would set only one of them), or
 /// when one is a table that contains the other (`storage` and
 /// `storage.endpoint`: the result would depend on the order of the
-/// environment). [`parse`] refuses such a table, and every process's key
+/// environment). [`parse`], the only way in, refuses such a table, and every process's key
 /// table gets a unit test with it, so a conflict fails in CI, not in production.
 pub fn key_table_conflict(keys: &[EnvKey]) -> Option<String> {
     for (index, first) in keys.iter().enumerate() {
@@ -181,7 +181,7 @@ fn syntax(text: &str, error: &toml::de::Error) -> ConfigError {
 ///
 /// A variable without the prefix is ignored; a variable with the prefix in
 /// any case that matches no key in `keys` exactly is an error.
-pub fn apply_env(
+fn apply_env(
     table: &mut toml::Table,
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
@@ -257,7 +257,7 @@ fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(),
 /// kept, or nothing when there is no such text. A custom deserializer whose
 /// message puts the value after `, expected ` would defeat this; the crate's
 /// own types have none.
-pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
+fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
     serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
         let path = error.path().to_string();
         let full = error.inner().message();
