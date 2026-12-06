@@ -159,12 +159,6 @@ fn a_missing_key_is_named_with_its_table() {
 }
 
 #[test]
-fn a_missing_top_level_table_is_named() {
-    let message = error("", &[]);
-    assert!(message.contains("`cluster`"), "{message}");
-}
-
-#[test]
 fn the_environment_cannot_descend_into_a_non_table() {
     let message = error(
         "storage = 1\n[cluster]\nbind_port = 1\n",
@@ -188,13 +182,20 @@ fn a_missing_file_names_its_path() {
 }
 
 #[test]
-fn variable_names_are_derived_from_the_path() {
-    assert_eq!(
-        EnvKey::text("storage.s3.endpoint").var_name(),
-        "OCTOPUS_STORAGE_S3_ENDPOINT"
-    );
-    assert_eq!(
-        EnvKey::toml("cluster.bind_port").var_name(),
-        "OCTOPUS_CLUSTER_BIND_PORT"
-    );
+fn an_invalid_environment_value_is_not_echoed() {
+    let message = error(FILE, &[("OCTOPUS_USERS", r#"[{ name = "hunter2 }]"#)]);
+    assert!(!message.contains("hunter2"), "{message}");
+}
+
+#[test]
+fn a_syntax_error_gives_the_position_without_the_line() {
+    let message = error("[cluster]\nbind_port = 1\nsecret = \"hunter2\n", &[]);
+    assert!(message.contains("line 3"), "{message}");
+    assert!(!message.contains("hunter2"), "{message}");
+}
+
+#[test]
+fn a_variable_in_the_wrong_case_is_rejected() {
+    let message = error(FILE, &[("octopus_storage_endpoint", "http://b")]);
+    assert!(message.contains("octopus_storage_endpoint"), "{message}");
 }

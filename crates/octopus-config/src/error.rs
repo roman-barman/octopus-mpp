@@ -17,9 +17,17 @@ pub enum ConfigError {
         source: std::io::Error,
     },
 
-    /// The file is not valid TOML. The message carries the line and column.
-    #[error("configuration file is not valid TOML: {0}")]
-    Syntax(#[from] toml::de::Error),
+    /// The file is not valid TOML. Only the position and the parser's
+    /// message are kept, never the offending line: it may hold a secret.
+    #[error("configuration file is not valid TOML at line {line}, column {column}: {message}")]
+    Syntax {
+        /// The 1-based line of the error.
+        line: usize,
+        /// The 1-based column of the error, counted in characters.
+        column: usize,
+        /// What the parser expected.
+        message: String,
+    },
 
     /// An `OCTOPUS_*` variable does not correspond to any configuration key,
     /// most likely a typo; ignoring it would silently keep the file value.
