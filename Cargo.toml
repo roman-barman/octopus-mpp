@@ -58,6 +58,9 @@ serde_path_to_error = "0.1"
 thiserror = "2.0.21"
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
 
+# Tests only: temporary directories for the executor's path checks.
+tempfile = "3.27"
+
 # Lints every crate inherits with `[lints] workspace = true`. Warnings stay
 # warnings in a local `cargo build`; CI and the documented commands pass
 # `-D warnings`, so the same code is red there. A local `#[allow(...)]`
