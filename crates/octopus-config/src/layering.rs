@@ -15,8 +15,6 @@
 //! its keys explicitly in an [`EnvKey`] table, and the variable name is
 //! derived from the key, never the other way round.
 
-use std::path::Path;
-
 use serde::de::DeserializeOwned;
 
 use crate::ConfigError;
@@ -69,23 +67,9 @@ impl EnvKey {
     }
 }
 
-/// Reads the file at `path`, applies the environment, and deserializes.
-///
-/// `env` is passed in rather than read here so that tests do not have to
-/// change the process environment.
-pub fn load<T: DeserializeOwned>(
-    path: &Path,
-    keys: &[EnvKey],
-    env: impl IntoIterator<Item = (String, String)>,
-) -> Result<T, ConfigError> {
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
-        path: path.display().to_string(),
-        source,
-    })?;
-    parse(&text, keys, env)
-}
-
-/// Like [`load`], from the text of the file.
+/// Parses the text of a configuration file, applies the environment, and
+/// deserializes. `env` is passed in so that tests need not change the
+/// process environment.
 pub fn parse<T: DeserializeOwned>(
     text: &str,
     keys: &[EnvKey],
@@ -190,11 +174,15 @@ fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(),
 ///
 /// `serde_path_to_error` records where deserialization stopped. For an
 /// unknown key or a wrong type that is the key itself; for a missing key it
-/// is the table that lacks it, so the missing field's name is appended.
+/// is the table that lacks it, so the missing field's name is appended. A
+/// wrong type keeps only what was expected: serde's message quotes the value.
 pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
     serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
         let path = error.path().to_string();
-        let message = error.inner().message().to_owned();
+        let message = match error.inner().message().rsplit_once(", expected ") {
+            Some((_, expected)) => format!("wrong type or value, expected {expected}"),
+            None => error.inner().message().to_owned(),
+        };
         let missing = message
             .strip_prefix("missing field `")
             .and_then(|rest| rest.strip_suffix('`'));

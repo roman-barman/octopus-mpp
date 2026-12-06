@@ -8,15 +8,6 @@
 /// binds any port.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    /// The configuration file could not be read.
-    #[error("cannot read configuration file {path}: {source}")]
-    Read {
-        /// The path that was given on the command line.
-        path: String,
-        /// The underlying I/O error.
-        source: std::io::Error,
-    },
-
     /// The file is not valid TOML. Only the position and the parser's
     /// message are kept, never the offending line: it may hold a secret.
     #[error("configuration file is not valid TOML at line {line}, column {column}: {message}")]
@@ -38,7 +29,9 @@ pub enum ConfigError {
     },
 
     /// An `OCTOPUS_*` variable holds a value that is not a TOML value.
-    #[error("environment variable {var} (key `{key}`) is not a valid TOML value: {message}")]
+    #[error(
+        "environment variable {var} (key `{key}`) is not a valid TOML value (quote a string): {message}"
+    )]
     EnvValue {
         /// The variable name.
         var: String,
