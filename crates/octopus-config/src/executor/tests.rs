@@ -70,6 +70,8 @@ fn bad_values_are_rejected_by_key() {
         ("id", "a/b"),
         ("cluster.scheduler_url", "scheduler:50050"),
         ("cluster.scheduler_url", "http://"),
+        ("cluster.scheduler_url", "http://:50050"),
+        ("cluster.bind_port", "0"),
         ("resources.vcores", "0"),
         ("resources.memory_pool_fraction", "0.0"),
         ("resources.memory_pool_fraction", "1.5"),
