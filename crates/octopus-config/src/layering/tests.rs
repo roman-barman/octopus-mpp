@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::{EnvKey, key_table_conflict, parse, process_env};
+use super::{EnvKey, key_table_conflict, load_from_process, parse, process_env};
 use crate::{ConfigError, SecretString};
 
 /// A miniature process configuration with one key of each kind.
@@ -274,4 +274,20 @@ fn an_unknown_enum_variant_is_not_echoed() {
         "{message}"
     );
     assert!(!message.contains("s3cr3t"), "{message}");
+}
+
+#[test]
+fn a_conflicting_key_table_is_refused() {
+    let shared = [EnvKey::text("a.b_c"), EnvKey::text("a_b.c")];
+    let result: Result<toml::Table, _> = parse("", &shared, Vec::new());
+    let message = result.unwrap_err().to_string();
+    assert!(message.contains("key table"), "{message}");
+}
+
+#[test]
+fn load_from_process_names_a_missing_file() {
+    let path = std::path::Path::new("/nonexistent/octopus.toml");
+    let result: Result<Sample, _> = load_from_process(path, KEYS);
+    let message = result.unwrap_err().to_string();
+    assert!(message.contains("/nonexistent/octopus.toml"), "{message}");
 }
