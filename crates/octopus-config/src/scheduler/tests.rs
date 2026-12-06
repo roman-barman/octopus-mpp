@@ -6,6 +6,7 @@ use crate::ExposeSecret;
 use crate::auth::Role;
 use crate::common::{LogFormat, MAX_SECS};
 use crate::layering::key_table_conflict;
+use crate::test_support::{assert_keys_match, env};
 
 /// A file that sets every key.
 const FULL: &str = include_str!("full.toml");
@@ -19,30 +20,11 @@ path = "/data/catalog.sqlite"
 event_log_dir = "/data/events"
 "#;
 
-fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-    pairs
-        .iter()
-        .map(|(var, value)| (var.to_string(), value.to_string()))
-        .collect()
-}
-
 /// The error message of loading `text` with `pairs`.
 fn error(text: &str, pairs: &[(&str, &str)]) -> String {
     match SchedulerConfig::from_toml(text, env(pairs)) {
         Ok(config) => panic!("expected an error, got {config:?}"),
         Err(error) => error.to_string(),
-    }
-}
-
-/// The dotted paths of the leaf keys of a TOML table; an array counts as a
-/// leaf, like `auth.users` in the key table.
-fn leaf_keys(table: &toml::Table, prefix: &str, out: &mut Vec<String>) {
-    for (name, value) in table {
-        let path = format!("{prefix}{name}");
-        match value {
-            toml::Value::Table(inner) => leaf_keys(inner, &format!("{path}."), out),
-            _ => out.push(path),
-        }
     }
 }
 
@@ -53,13 +35,7 @@ fn the_key_table_has_no_conflict() {
 
 #[test]
 fn the_key_table_lists_exactly_the_keys_of_the_full_file() {
-    let table: toml::Table = toml::from_str(FULL).unwrap();
-    let mut in_file = Vec::new();
-    leaf_keys(&table, "", &mut in_file);
-    in_file.sort();
-    let mut in_table: Vec<String> = keys().iter().map(|key| key.path.to_owned()).collect();
-    in_table.sort();
-    assert_eq!(in_file, in_table);
+    assert_keys_match(&keys(), FULL);
 }
 
 #[test]
