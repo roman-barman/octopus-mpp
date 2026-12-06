@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::{EnvKey, parse};
-use crate::ConfigError;
+use super::{EnvKey, key_table_conflict, parse, process_env};
+use crate::{ConfigError, SecretString};
 
 /// A miniature process configuration with one key of each kind.
 #[derive(Debug, Deserialize)]
@@ -26,7 +26,7 @@ struct Cluster {
 #[serde(deny_unknown_fields)]
 struct Storage {
     endpoint: Option<String>,
-    secret_key: Option<String>,
+    secret_key: Option<SecretString>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -86,7 +86,7 @@ fn environment_wins_over_the_file() {
 fn environment_adds_a_key_and_its_table() {
     let text = "[cluster]\nbind_port = 1\n";
     let sample = load(text, &[("OCTOPUS_STORAGE_SECRET_KEY", "s3cr3t")]).unwrap();
-    assert_eq!(sample.storage.secret_key.as_deref(), Some("s3cr3t"));
+    assert_eq!(sample.storage.secret_key.unwrap().expose(), "s3cr3t");
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn numbers_and_arrays_are_parsed_from_the_environment() {
 #[test]
 fn a_text_key_keeps_a_value_that_looks_like_a_number() {
     let sample = load(FILE, &[("OCTOPUS_STORAGE_SECRET_KEY", "123")]).unwrap();
-    assert_eq!(sample.storage.secret_key.as_deref(), Some("123"));
+    assert_eq!(sample.storage.secret_key.unwrap().expose(), "123");
 }
 
 #[test]
@@ -193,4 +193,60 @@ fn a_syntax_error_gives_the_position_without_the_line() {
 fn a_variable_in_the_wrong_case_is_rejected() {
     let message = error(FILE, &[("octopus_storage_endpoint", "http://b")]);
     assert!(message.contains("octopus_storage_endpoint"), "{message}");
+}
+
+#[test]
+fn a_mistyped_secret_is_not_echoed() {
+    let message = error(
+        "[cluster]\nbind_port = 1\n[storage]\nsecret_key = 31337\n",
+        &[],
+    );
+    assert!(message.contains("`storage.secret_key`"), "{message}");
+    assert!(!message.contains("31337"), "{message}");
+}
+
+#[test]
+fn a_missing_file_names_its_path() {
+    let path = std::path::Path::new("/nonexistent/octopus.toml");
+    let result: Result<Sample, _> = super::load(path, KEYS, Vec::new());
+    let message = result.unwrap_err().to_string();
+    assert!(message.contains("/nonexistent/octopus.toml"), "{message}");
+}
+
+#[test]
+fn key_table_conflicts_are_found() {
+    let shared = [EnvKey::text("a.b_c"), EnvKey::text("a_b.c")];
+    let found = key_table_conflict(&shared).unwrap();
+    assert!(found.contains("OCTOPUS_A_B_C"), "{found}");
+    let nested = [EnvKey::toml("storage"), EnvKey::text("storage.endpoint")];
+    assert!(key_table_conflict(&nested).unwrap().contains("overlap"));
+    let siblings = [
+        EnvKey::text("storage.end"),
+        EnvKey::text("storage.endpoint"),
+    ];
+    assert_eq!(key_table_conflict(&siblings), None);
+    assert_eq!(key_table_conflict(KEYS), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn process_env_keeps_ours_and_skips_foreign_non_unicode() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let bad = || OsString::from_vec(vec![0xff]);
+    let vars = vec![
+        (OsString::from("LANG_FILE"), bad()),
+        (OsString::from("PATH"), OsString::from("/bin")),
+        (
+            OsString::from("OCTOPUS_STORAGE_ENDPOINT"),
+            OsString::from("http://b"),
+        ),
+    ];
+    let ours = process_env(vars).unwrap();
+    assert_eq!(ours, env(&[("OCTOPUS_STORAGE_ENDPOINT", "http://b")]));
+
+    let vars = vec![(OsString::from("OCTOPUS_STORAGE_ENDPOINT"), bad())];
+    let message = process_env(vars).unwrap_err().to_string();
+    assert!(message.contains("OCTOPUS_STORAGE_ENDPOINT"), "{message}");
 }
