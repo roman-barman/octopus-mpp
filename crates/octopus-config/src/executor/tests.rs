@@ -120,6 +120,7 @@ fn overlapping_directories_name_both_keys() {
         (work.clone(), work.clone()),
         (work.clone(), work.join("spill")),
         (work.join("results"), work.clone()),
+        // Guards against comparing the paths as text.
         (work.clone(), dir.path().join("work/")),
         (work.clone(), dir.path().join("x/../work/.")),
     ];
