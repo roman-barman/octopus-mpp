@@ -44,7 +44,7 @@ Read this before doing anything in the repository. These rules take precedence o
 - The owner must be able to understand every line. Prefer small crates with one responsibility, explicit code over macros (derive macros from `serde`, `clap`, `thiserror`, `utoipa` only), and doc comments that explain intent.
 - Every Ballista or DataFusion extension point we implement is documented in `docs/architecture.md` with the trait name and the reason.
 - Architectural decisions are ADRs in `docs/adr/`; change a decision by adding a new ADR, not by editing an old one.
-- Do not add a dependency for something a few lines of code can do. Pin Ballista, DataFusion, Arrow, and delta-rs versions in the workspace; upgrade them together in a dedicated change.
+- Pin Ballista, DataFusion, Arrow, and delta-rs versions in the workspace; upgrade them together in a dedicated change.
 - Every `#[allow(...)]` or `#[expect(...)]` states why with `reason = "..."`; a suppression without one is rejected by `clippy::allow_attributes_without_reason`. Prefer fixing the code over suppressing the lint.
 - Before opening a PR run the local command of every gate exactly as the README "Quality gates" table gives it: `fmt`, `clippy`, `test`, `doc`, `deny`, and `deps`. The table is the only source of these commands; flags matter (plain `cargo doc` without `RUSTDOCFLAGS="-D warnings"` passes what CI fails). Integration tests run against the Docker Compose stand in `deploy/compose`.
 
