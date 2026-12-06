@@ -14,6 +14,13 @@ struct Sample {
     storage: Storage,
     #[serde(default)]
     users: Vec<User>,
+    level: Option<Level>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Level {
+    Info,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +47,7 @@ const KEYS: &[EnvKey] = &[
     EnvKey::text("storage.endpoint"),
     EnvKey::text("storage.secret_key"),
     EnvKey::toml("users"),
+    EnvKey::text("level"),
 ];
 
 const FILE: &str = r#"
@@ -250,4 +258,20 @@ fn process_env_keeps_ours_and_skips_foreign_non_unicode() {
     let vars = vec![(OsString::from("OCTOPUS_STORAGE_ENDPOINT"), bad())];
     let message = process_env(vars).unwrap_err().to_string();
     assert!(message.contains("OCTOPUS_STORAGE_ENDPOINT"), "{message}");
+}
+
+#[test]
+fn an_enum_value_is_read() {
+    let sample = load(FILE, &[("OCTOPUS_LEVEL", "info")]).unwrap();
+    assert!(matches!(sample.level, Some(Level::Info)));
+}
+
+#[test]
+fn an_unknown_enum_variant_is_not_echoed() {
+    let message = error(FILE, &[("OCTOPUS_LEVEL", "s3cr3t")]);
+    assert!(
+        message.contains("`level`") && message.contains("`info`"),
+        "{message}"
+    );
+    assert!(!message.contains("s3cr3t"), "{message}");
 }

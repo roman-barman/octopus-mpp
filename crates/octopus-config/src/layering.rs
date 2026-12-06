@@ -239,18 +239,18 @@ fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(),
 /// `serde_path_to_error` records where deserialization stopped. For an
 /// unknown key or a wrong type that is the key itself; for a missing key it
 /// is the table that lacks it, so the missing field's name is appended. A
-/// wrong type or value keeps only what was expected: serde's message quotes
-/// the value. Other messages (unknown or missing field) quote only key names.
+/// message is kept whole only for an unknown or missing field, which quotes
+/// key names alone; any other (wrong type, unknown enum variant, a custom
+/// deserializer's error) may quote the value and keeps only what was expected.
 pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
     serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
         let path = error.path().to_string();
         let full = error.inner().message();
-        let quotes_value = full.starts_with("invalid type") || full.starts_with("invalid value");
+        let names_only = full.starts_with("unknown field") || full.starts_with("missing field");
         let message = match full.rsplit_once(", expected ") {
-            Some((_, expected)) if quotes_value => {
-                format!("wrong type or value, expected {expected}")
-            }
-            _ => full.to_owned(),
+            _ if names_only => full.to_owned(),
+            Some((_, expected)) => format!("wrong type or value, expected {expected}"),
+            None => "wrong type or value".to_owned(),
         };
         let missing = message
             .strip_prefix("missing field `")
