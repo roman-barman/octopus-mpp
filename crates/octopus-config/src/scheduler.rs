@@ -9,6 +9,7 @@ use crate::ConfigError;
 use crate::auth::AuthConfig;
 use crate::common::{
     LoggingConfig, SHARED_KEYS, StorageConfig, invalid, non_empty, non_empty_path, positive,
+    seconds,
 };
 use crate::layering::{self, EnvKey};
 
@@ -46,7 +47,8 @@ pub struct SchedulerConfig {
 pub struct ClusterConfig {
     /// The address to listen on.
     pub bind_host: String,
-    /// The executor-facing port; never published outside the cluster.
+    /// The executor-facing port; never published outside the cluster. As
+    /// for every port, 0 lets the operating system pick one (for tests).
     pub bind_port: u16,
     /// How long the results of a finished query stay retrievable (D7).
     pub result_retention_secs: u64,
@@ -180,16 +182,21 @@ impl SchedulerConfig {
         non_empty("cluster.bind_host", &self.cluster.bind_host)?;
         non_empty("flight_sql.bind_host", &self.flight_sql.bind_host)?;
         non_empty("http.bind_host", &self.http.bind_host)?;
-        positive(
+        seconds(
+            "cluster.result_retention_secs",
+            self.cluster.result_retention_secs,
+        )?;
+        seconds(
             "http.statement_idle_timeout_secs",
             self.http.statement_idle_timeout_secs,
         )?;
-        positive(
+        seconds(
             "http.page_fetch_timeout_secs",
             self.http.page_fetch_timeout_secs,
         )?;
         positive("http.page_rows", self.http.page_rows)?;
-        positive("history.retention_secs", self.history.retention_secs)?;
+        seconds("history.retention_secs", self.history.retention_secs)?;
+        self.validate_ports()?;
         // D7: the idle sweeper must drop a statement before its results
         // are removed, or a slow client would see files vanish first.
         if self.http.statement_idle_timeout_secs >= self.cluster.result_retention_secs {
@@ -206,6 +213,24 @@ impl SchedulerConfig {
         self.auth.validate()?;
         self.storage.validate()?;
         self.logging.validate()
+    }
+
+    /// The three listeners need three different ports; the same port on
+    /// two of them would fail at bind time without naming a key.
+    fn validate_ports(&self) -> Result<(), ConfigError> {
+        let ports = [
+            ("cluster.bind_port", self.cluster.bind_port),
+            ("flight_sql.bind_port", self.flight_sql.bind_port),
+            ("http.bind_port", self.http.bind_port),
+        ];
+        for (index, (first, port)) in ports.iter().enumerate() {
+            for (second, other) in &ports[index + 1..] {
+                if port == other && *port != 0 {
+                    return Err(invalid(&[first, second], "must be different ports"));
+                }
+            }
+        }
+        Ok(())
     }
 }
 

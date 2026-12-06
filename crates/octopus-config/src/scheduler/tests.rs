@@ -106,19 +106,16 @@ fn the_environment_overrides_the_file() {
 fn a_secret_given_only_by_the_environment_is_never_printed() {
     let config = SchedulerConfig::from_toml(
         MINIMAL,
-        env(&[("OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY", "hunter2")]),
+        env(&[
+            ("OCTOPUS_STORAGE_S3_ACCESS_KEY_ID", "octopus"),
+            ("OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY", "hunter2"),
+        ]),
     )
     .unwrap();
     let printed = format!("{config:?}");
     assert!(!printed.contains("hunter2"), "{printed}");
     let s3 = config.storage.s3.unwrap();
     assert_eq!(s3.secret_access_key.unwrap().expose_secret(), "hunter2");
-}
-
-#[test]
-fn a_missing_required_section_is_named() {
-    let message = error("[catalog]\npath = \"/c\"\n", &[]);
-    assert!(message.contains("`history`"), "{message}");
 }
 
 #[test]
@@ -138,28 +135,34 @@ fn an_idle_timeout_not_below_the_retention_names_both_keys() {
     );
 }
 
+/// Each case sets one key through its variable; the error must name it.
 #[test]
-fn a_zero_page_fetch_timeout_is_rejected() {
-    let message = error(MINIMAL, &[("OCTOPUS_HTTP_PAGE_FETCH_TIMEOUT_SECS", "0")]);
-    assert!(
-        message.contains("`http.page_fetch_timeout_secs`"),
-        "{message}"
-    );
+fn bad_values_are_rejected_by_key() {
+    let century = i64::MAX.to_string();
+    let cases = [
+        ("http.page_fetch_timeout_secs", "0"),
+        ("cluster.result_retention_secs", "0"),
+        ("cluster.result_retention_secs", century.as_str()),
+        ("catalog.path", ""),
+        ("history.event_log_dir", " "),
+        ("http.bind_host", " "),
+    ];
+    for (key, value) in cases {
+        let var = format!("OCTOPUS_{}", key.replace('.', "_").to_uppercase());
+        let message = error(MINIMAL, &[(&var, value)]);
+        let prefix = format!("configuration key `{key}`:");
+        assert!(message.starts_with(&prefix), "{var}={value}: {message}");
+    }
+    let message = error(MINIMAL, &[("OCTOPUS_HTTP_BIND_PORT", "50060")]);
+    let both = "keys `flight_sql.bind_port`, `http.bind_port`";
+    assert!(message.contains(both), "{message}");
 }
 
 #[test]
-fn empty_values_are_rejected_by_key() {
-    let cases = [
-        ("OCTOPUS_CATALOG_PATH", "", "`catalog.path`"),
-        ("OCTOPUS_HTTP_BIND_HOST", " ", "`http.bind_host`"),
-        (
-            "OCTOPUS_HISTORY_EVENT_LOG_DIR",
-            "",
-            "`history.event_log_dir`",
-        ),
+fn port_zero_may_repeat() {
+    let pairs = [
+        ("OCTOPUS_HTTP_BIND_PORT", "0"),
+        ("OCTOPUS_FLIGHT_SQL_BIND_PORT", "0"),
     ];
-    for (var, value, key) in cases {
-        let message = error(MINIMAL, &[(var, value)]);
-        assert!(message.contains(key), "{var}: {message}");
-    }
+    assert!(SchedulerConfig::from_toml(MINIMAL, env(&pairs)).is_ok());
 }

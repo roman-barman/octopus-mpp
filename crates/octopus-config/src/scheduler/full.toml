@@ -1,5 +1,4 @@
-# Every key of the scheduler, for the key-table test. Values differ from
-# the defaults so that the test sees the file was read.
+# Every key of the scheduler, each different from its default.
 
 [cluster]
 bind_host = "127.0.0.1"
