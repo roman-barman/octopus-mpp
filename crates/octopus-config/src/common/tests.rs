@@ -52,3 +52,30 @@ fn an_invalid_error_lists_every_key() {
     let two = invalid(&["a", "b"], "bad").to_string();
     assert_eq!(two, "configuration keys `a`, `b`: bad");
 }
+
+#[test]
+fn unusable_s3_settings_name_their_keys() {
+    let cases = [
+        (
+            "endpoint = \"http://minio:9000\"",
+            "`storage.s3.allow_http`",
+        ),
+        ("access_key_id = \"a\"", "`storage.s3.secret_access_key`"),
+        ("secret_access_key = \"s\"", "`storage.s3.access_key_id`"),
+        ("session_token = \"t\"", "`storage.s3.session_token`"),
+    ];
+    for (line, key) in cases {
+        let message = storage(&format!("[s3]\n{line}"))
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains(key), "{line}: {message}");
+    }
+}
+
+#[test]
+fn a_minio_setup_is_valid() {
+    let text = "[s3]\nendpoint = \"http://minio:9000\"\nallow_http = true\n\
+                access_key_id = \"a\"\nsecret_access_key = \"s\"";
+    assert!(storage(text).validate().is_ok());
+}

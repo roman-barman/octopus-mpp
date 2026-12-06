@@ -63,3 +63,15 @@ fn the_password_hash_is_redacted_in_debug() {
     let printed = format!("{:?}", auth(&format!("users = [{}]", user("ann", HASH))));
     assert!(!printed.contains("argon2id"), "{printed}");
 }
+
+#[test]
+fn a_name_with_surrounding_whitespace_is_rejected() {
+    let message = error(&format!("users = [{}]", user("ann ", HASH)));
+    assert!(message.contains("`auth.users[0].name`"), "{message}");
+}
+
+#[test]
+fn an_endless_idle_timeout_is_rejected() {
+    let message = error(&format!("idle_timeout_secs = {}", u64::MAX));
+    assert!(message.contains("`auth.idle_timeout_secs`"), "{message}");
+}
