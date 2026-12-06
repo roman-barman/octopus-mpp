@@ -85,7 +85,8 @@ pub struct DataConfig {
     /// cannot check.
     #[serde(default = "default_job_data_ttl")]
     pub job_data_ttl_secs: u64,
-    /// How often the sweep runs.
+    /// How often the sweep runs; data may outlive the TTL by up to one
+    /// interval.
     #[serde(default = "default_cleanup_interval")]
     pub job_data_cleanup_interval_secs: u64,
 }
@@ -149,14 +150,20 @@ impl ExecutorConfig {
         }
         let url = &self.cluster.scheduler_url;
         non_empty("cluster.scheduler_url", url)?;
-        let host = url
+        let rest = url
             .strip_prefix("http://")
             .or_else(|| url.strip_prefix("https://"));
-        if host.is_none_or(str::is_empty) {
+        let host = rest.map(|rest| rest.split([':', '/']).next().unwrap_or_default());
+        if host.is_none_or(|host| host.is_empty() || host.contains(char::is_whitespace)) {
             let message = "must be http:// or https:// followed by a host";
             return Err(invalid(&["cluster.scheduler_url"], message));
         }
         non_empty("cluster.bind_host", &self.cluster.bind_host)?;
+        // The executor tells the cluster its configured port, so 0 (an
+        // OS-picked port) would be advertised as 0 and be unreachable.
+        if self.cluster.bind_port == 0 {
+            return Err(invalid(&["cluster.bind_port"], "must not be 0"));
+        }
         self.validate_resources()?;
         seconds("data.job_data_ttl_secs", self.data.job_data_ttl_secs)?;
         let interval = self.data.job_data_cleanup_interval_secs;
