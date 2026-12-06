@@ -1,0 +1,51 @@
+//! The one error type of the crate.
+
+/// Why a configuration could not be loaded.
+///
+/// Every variant names what the operator has to fix: the key (as a dotted
+/// path such as `storage.s3.endpoint`), the environment variable, or the
+/// line of the file. A process prints this error and exits non-zero before it
+/// binds any port.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    /// The configuration file could not be read.
+    #[error("cannot read configuration file {path}: {source}")]
+    Read {
+        /// The path that was given on the command line.
+        path: String,
+        /// The underlying I/O error.
+        source: std::io::Error,
+    },
+
+    /// The file is not valid TOML. The message carries the line and column.
+    #[error("configuration file is not valid TOML: {0}")]
+    Syntax(#[from] toml::de::Error),
+
+    /// An `OCTOPUS_*` variable does not correspond to any configuration key,
+    /// most likely a typo; ignoring it would silently keep the file value.
+    #[error("environment variable {var} does not match any configuration key")]
+    UnknownEnvVar {
+        /// The variable name.
+        var: String,
+    },
+
+    /// An `OCTOPUS_*` variable holds a value that is not a TOML value.
+    #[error("environment variable {var} (key `{key}`) is not a valid TOML value: {message}")]
+    EnvValue {
+        /// The variable name.
+        var: String,
+        /// The configuration key it overrides.
+        key: String,
+        /// What is wrong with it.
+        message: String,
+    },
+
+    /// A key is unknown, missing, or has the wrong type.
+    #[error("configuration key `{key}`: {message}")]
+    Key {
+        /// The dotted path of the key, or of the table holding an unknown key.
+        key: String,
+        /// What is wrong with it.
+        message: String,
+    },
+}
