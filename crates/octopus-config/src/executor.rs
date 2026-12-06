@@ -127,7 +127,8 @@ impl ExecutorConfig {
     }
 
     /// Like [`ExecutorConfig::load`], from the file's text and a given
-    /// environment.
+    /// environment. Like `load`, it reads the file system to resolve the two
+    /// directories, so its result depends on the host.
     pub fn from_toml(
         text: &str,
         env: impl IntoIterator<Item = (String, String)>,
@@ -205,7 +206,8 @@ impl ExecutorConfig {
     /// `spill_dir` and `work_dir` must be disjoint: the executor empties one
     /// and sweeps the other (D7). They are compared by component after
     /// [`resolve`], so a symlink, `..`, or a trailing slash cannot hide an
-    /// overlap.
+    /// overlap. This runs when the configuration loads; a link created
+    /// later is not seen.
     fn validate_directories(&self) -> Result<(), ConfigError> {
         let work = resolve("data.work_dir", &self.data.work_dir)?;
         let spill = resolve("data.spill_dir", &self.data.spill_dir)?;
@@ -223,33 +225,48 @@ impl ExecutorConfig {
 /// yet. The longest prefix of the absolute path that exists is
 /// canonicalized, so its symlinks are followed before its `..` are applied,
 /// as the operating system does; only the rest, which does not exist, is
-/// folded by its components. A prefix that exists but cannot be resolved,
-/// such as a symlink whose target is missing, is an error: the directory it
-/// will point to cannot be known.
+/// folded by its components. A prefix that exists but cannot be resolved
+/// (a symlink whose target is missing, a symlink loop, no access) is an
+/// error: the directory it will point to cannot be known.
+///
+/// Exact on Linux and other Unix systems, which v1 targets. On Windows
+/// `std::path::absolute` folds `..` before links are followed, and on a
+/// case-insensitive file system the parts that do not exist yet are still
+/// compared by case.
 fn resolve(key: &str, path: &Path) -> Result<PathBuf, ConfigError> {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let components: Vec<Component<'_>> = absolute.components().collect();
     for split in (1..=components.len()).rev() {
         let prefix: PathBuf = components[..split].iter().collect();
-        if let Ok(mut resolved) = prefix.canonicalize() {
-            for component in &components[split..] {
-                match component {
-                    Component::ParentDir => {
-                        resolved.pop();
-                    }
-                    Component::Normal(name) => resolved.push(name),
-                    _ => {}
-                }
+        match prefix.canonicalize() {
+            Ok(resolved) => return Ok(fold(resolved, &components[split..])),
+            Err(error) if prefix.symlink_metadata().is_ok() => {
+                let message = format!(
+                    "`{}` exists but cannot be resolved: {error}",
+                    prefix.display()
+                );
+                return Err(invalid(&[key], message));
             }
-            return Ok(resolved);
-        }
-        if prefix.symlink_metadata().is_ok() {
-            let message = "cannot be resolved: a symlink whose target is missing, or no access";
-            return Err(invalid(&[key], message));
+            Err(_) => {}
         }
     }
-    // Not even the root exists: compare the path as written.
-    Ok(absolute)
+    // Not even the root exists: fold the path as written.
+    Ok(fold(PathBuf::new(), &components))
+}
+
+/// Appends `components` to `base`, dropping `.` and folding `..` into the
+/// component before it.
+fn fold(mut base: PathBuf, components: &[Component<'_>]) -> PathBuf {
+    for component in components {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                base.pop();
+            }
+            other => base.push(other),
+        }
+    }
+    base
 }
 
 #[cfg(test)]
