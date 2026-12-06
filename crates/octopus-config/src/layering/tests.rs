@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::{EnvKey, key_table_conflict, load_from_process, parse, process_env};
-use crate::{ConfigError, SecretString};
+use crate::{ConfigError, ExposeSecret, SecretString};
 
 /// A miniature process configuration with one key of each kind.
 #[derive(Debug, Deserialize)]
@@ -94,7 +94,7 @@ fn environment_wins_over_the_file() {
 fn environment_adds_a_key_and_its_table() {
     let text = "[cluster]\nbind_port = 1\n";
     let sample = load(text, &[("OCTOPUS_STORAGE_SECRET_KEY", "s3cr3t")]).unwrap();
-    assert_eq!(sample.storage.secret_key.unwrap().expose(), "s3cr3t");
+    assert_eq!(sample.storage.secret_key.unwrap().expose_secret(), "s3cr3t");
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn numbers_and_arrays_are_parsed_from_the_environment() {
 #[test]
 fn a_text_key_keeps_a_value_that_looks_like_a_number() {
     let sample = load(FILE, &[("OCTOPUS_STORAGE_SECRET_KEY", "123")]).unwrap();
-    assert_eq!(sample.storage.secret_key.unwrap().expose(), "123");
+    assert_eq!(sample.storage.secret_key.unwrap().expose_secret(), "123");
 }
 
 #[test]
@@ -290,4 +290,14 @@ fn load_from_process_names_a_missing_file() {
     let result: Result<Sample, _> = load_from_process(path, KEYS);
     let message = result.unwrap_err().to_string();
     assert!(message.contains("/nonexistent/octopus.toml"), "{message}");
+}
+
+#[test]
+fn a_secret_is_redacted_in_debug() {
+    let sample = load(FILE, &[("OCTOPUS_STORAGE_SECRET_KEY", "hunter2")]).unwrap();
+    let printed = format!("{sample:?}");
+    assert!(
+        printed.contains("REDACTED") && !printed.contains("hunter2"),
+        "{printed}"
+    );
 }
