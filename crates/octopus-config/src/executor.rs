@@ -2,7 +2,7 @@
 //! overridable by an `OCTOPUS_*` variable, laid out in sections by topic
 //! (owner decision 2026-12-06).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -137,7 +137,8 @@ impl ExecutorConfig {
         Ok(config)
     }
 
-    /// The checks a single key's type cannot express.
+    /// The checks a single key's type cannot express. Reads the file
+    /// system to resolve the two directories.
     pub fn validate(&self) -> Result<(), ConfigError> {
         // The id names the spill subdirectory that is emptied at start-up,
         // so `..` or a `/` in it would empty a directory outside spill_dir.
@@ -170,6 +171,7 @@ impl ExecutorConfig {
         seconds("data.job_data_cleanup_interval_secs", interval)?;
         non_empty_path("data.work_dir", &self.data.work_dir)?;
         non_empty_path("data.spill_dir", &self.data.spill_dir)?;
+        self.validate_directories()?;
         self.storage.validate()?;
         self.logging.validate()
     }
@@ -199,6 +201,55 @@ impl ExecutorConfig {
             _ => Ok(()),
         }
     }
+
+    /// `spill_dir` and `work_dir` must be disjoint: the executor empties one
+    /// and sweeps the other (D7). They are compared by component after
+    /// [`resolve`], so a symlink, `..`, or a trailing slash cannot hide an
+    /// overlap.
+    fn validate_directories(&self) -> Result<(), ConfigError> {
+        let work = resolve("data.work_dir", &self.data.work_dir)?;
+        let spill = resolve("data.spill_dir", &self.data.spill_dir)?;
+        if work.starts_with(&spill) || spill.starts_with(&work) {
+            return Err(invalid(
+                &["data.spill_dir", "data.work_dir"],
+                "must not be equal or inside each other",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The path the operating system will use for `path`, which may not exist
+/// yet. The longest prefix of the absolute path that exists is
+/// canonicalized, so its symlinks are followed before its `..` are applied,
+/// as the operating system does; only the rest, which does not exist, is
+/// folded by its components. A prefix that exists but cannot be resolved,
+/// such as a symlink whose target is missing, is an error: the directory it
+/// will point to cannot be known.
+fn resolve(key: &str, path: &Path) -> Result<PathBuf, ConfigError> {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let components: Vec<Component<'_>> = absolute.components().collect();
+    for split in (1..=components.len()).rev() {
+        let prefix: PathBuf = components[..split].iter().collect();
+        if let Ok(mut resolved) = prefix.canonicalize() {
+            for component in &components[split..] {
+                match component {
+                    Component::ParentDir => {
+                        resolved.pop();
+                    }
+                    Component::Normal(name) => resolved.push(name),
+                    _ => {}
+                }
+            }
+            return Ok(resolved);
+        }
+        if prefix.symlink_metadata().is_ok() {
+            let message = "cannot be resolved: a symlink whose target is missing, or no access";
+            return Err(invalid(&[key], message));
+        }
+    }
+    // Not even the root exists: compare the path as written.
+    Ok(absolute)
 }
 
 #[cfg(test)]
