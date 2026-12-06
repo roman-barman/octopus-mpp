@@ -4,16 +4,19 @@
 //!
 //! 1. the TOML file is parsed into an untyped [`toml::Table`];
 //! 2. every `OCTOPUS_*` environment variable replaces (or adds) one key of
-//!    that table, so the environment wins over the file ([`apply_env`]);
+//!    that table, so the environment wins over the file (`apply_env`);
 //! 3. the table is deserialized into the process's struct, whose
 //!    `#[serde(deny_unknown_fields)]` rejects unknown keys
-//!    ([`deserialize`]).
+//!    (`deserialize`).
 //!
 //! An environment variable name cannot be turned back into a key by splitting
 //! on `_`, because keys contain `_` themselves (`OCTOPUS_CLUSTER_BIND_PORT`
 //! is `cluster.bind_port`, not `cluster.bind.port`). So each process lists
 //! its keys explicitly in an [`EnvKey`] table, and the variable name is
 //! derived from the key, never the other way round.
+
+use std::ffi::OsString;
+use std::path::Path;
 
 use serde::de::DeserializeOwned;
 
@@ -67,17 +70,90 @@ impl EnvKey {
     }
 }
 
-/// Parses the text of a configuration file, applies the environment, and
-/// deserializes. `env` is passed in so that tests need not change the
-/// process environment.
+/// What the binaries call: [`load`] with this process's own environment,
+/// read through [`process_env`] so that a foreign variable that is not
+/// Unicode cannot panic the process.
+pub fn load_from_process<T: DeserializeOwned>(
+    path: &Path,
+    keys: &[EnvKey],
+) -> Result<T, ConfigError> {
+    load(path, keys, process_env(std::env::vars_os())?)
+}
+
+/// Reads the file at `path`, applies the environment, and deserializes.
+pub fn load<T: DeserializeOwned>(
+    path: &Path,
+    keys: &[EnvKey],
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<T, ConfigError> {
+    let text = std::fs::read_to_string(path).map_err(|cause| ConfigError::Read {
+        path: path.display().to_string(),
+        cause,
+    })?;
+    parse(&text, keys, env)
+}
+
+/// Like [`load`], from the text of the file. `env` is passed in so that
+/// tests need not change the process environment. A key table with a
+/// conflict ([`key_table_conflict`]) is refused before anything is read.
 pub fn parse<T: DeserializeOwned>(
     text: &str,
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
 ) -> Result<T, ConfigError> {
+    if let Some(conflict) = key_table_conflict(keys) {
+        return Err(ConfigError::KeyTable { conflict });
+    }
     let mut table: toml::Table = toml::from_str(text).map_err(|error| syntax(text, &error))?;
     apply_env(&mut table, keys, env)?;
     deserialize(table)
+}
+
+/// Keeps the variables whose name starts with `OCTOPUS_` in any case.
+///
+/// `std::env::vars()` panics on a name or value that is not valid Unicode,
+/// even for a variable that has nothing to do with us; this function skips
+/// those and fails only when one of ours is affected.
+pub fn process_env(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> Result<Vec<(String, String)>, ConfigError> {
+    let mut ours = Vec::new();
+    for (name, value) in vars {
+        let lossy = name.to_string_lossy();
+        if !has_prefix(&lossy) {
+            continue;
+        }
+        let not_unicode = || ConfigError::EnvNotUnicode {
+            var: lossy.to_string(),
+        };
+        let name = name.to_str().ok_or_else(not_unicode)?.to_owned();
+        let value = value.into_string().map_err(|_| not_unicode())?;
+        ours.push((name, value));
+    }
+    Ok(ours)
+}
+
+/// Describes the first conflict in a process's key table, if any.
+///
+/// Two keys conflict when they share a variable name (`a.b_c` and `a_b.c`
+/// are both `OCTOPUS_A_B_C`, so the variable would set only one of them), or
+/// when one is a table that contains the other (`storage` and
+/// `storage.endpoint`: the result would depend on the order of the
+/// environment). [`parse`], the only way in, refuses such a table, and every process's key
+/// table gets a unit test with it, so a conflict fails in CI, not in production.
+pub fn key_table_conflict(keys: &[EnvKey]) -> Option<String> {
+    for (index, first) in keys.iter().enumerate() {
+        for second in &keys[index + 1..] {
+            let (a, b) = (first.path, second.path);
+            if first.var_name() == second.var_name() {
+                return Some(format!("`{a}` and `{b}` share {}", first.var_name()));
+            }
+            if b.starts_with(&format!("{a}.")) || a.starts_with(&format!("{b}.")) {
+                return Some(format!("`{a}` and `{b}` overlap"));
+            }
+        }
+    }
+    None
 }
 
 /// Whether `var` carries our prefix, ignoring case, so that a lower-case
@@ -105,7 +181,7 @@ fn syntax(text: &str, error: &toml::de::Error) -> ConfigError {
 ///
 /// A variable without the prefix is ignored; a variable with the prefix in
 /// any case that matches no key in `keys` exactly is an error.
-pub fn apply_env(
+fn apply_env(
     table: &mut toml::Table,
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
@@ -175,13 +251,23 @@ fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(),
 /// `serde_path_to_error` records where deserialization stopped. For an
 /// unknown key or a wrong type that is the key itself; for a missing key it
 /// is the table that lacks it, so the missing field's name is appended. A
-/// wrong type keeps only what was expected: serde's message quotes the value.
-pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
+/// message is kept whole only for an unknown, missing, or duplicate field,
+/// which quotes key names alone. Any other (wrong type, unknown enum variant)
+/// may quote the value before `, expected `, so only the text after it is
+/// kept, or nothing when there is no such text. A custom deserializer whose
+/// message puts the value after `, expected ` would defeat this; the crate's
+/// own types have none.
+fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
     serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
         let path = error.path().to_string();
-        let message = match error.inner().message().rsplit_once(", expected ") {
+        let full = error.inner().message();
+        let names_only = ["unknown field", "missing field", "duplicate field"]
+            .iter()
+            .any(|prefix| full.starts_with(prefix));
+        let message = match full.rsplit_once(", expected ") {
+            _ if names_only => full.to_owned(),
             Some((_, expected)) => format!("wrong type or value, expected {expected}"),
-            None => error.inner().message().to_owned(),
+            None => "invalid (details withheld: they may quote the value)".to_owned(),
         };
         let missing = message
             .strip_prefix("missing field `")

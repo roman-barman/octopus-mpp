@@ -8,6 +8,16 @@
 /// binds any port.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
+    /// The configuration file could not be read.
+    #[error("cannot read configuration file {path}: {cause}")]
+    Read {
+        /// The path that was given on the command line.
+        path: String,
+        /// The underlying I/O error. Not named `source`, so that it is not
+        /// also reported as the error's source and printed twice.
+        cause: std::io::Error,
+    },
+
     /// The file is not valid TOML. Only the position and the parser's
     /// message are kept, never the offending line: it may hold a secret.
     #[error("configuration file is not valid TOML at line {line}, column {column}: {message}")]
@@ -18,6 +28,21 @@ pub enum ConfigError {
         column: usize,
         /// What the parser expected.
         message: String,
+    },
+
+    /// A process's key table has a conflict: a bug in this crate, refused
+    /// so that an override can never land on the wrong key.
+    #[error("configuration key table is inconsistent: {conflict}")]
+    KeyTable {
+        /// The two keys and how they conflict.
+        conflict: String,
+    },
+
+    /// An `OCTOPUS_*` variable's name or value is not valid Unicode.
+    #[error("environment variable {var} is not valid Unicode")]
+    EnvNotUnicode {
+        /// The variable name, with invalid bytes replaced.
+        var: String,
     },
 
     /// An `OCTOPUS_*` variable does not correspond to any configuration key,

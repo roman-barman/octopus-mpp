@@ -6,12 +6,19 @@
 //! `Debug` output.
 //!
 //! - [`layering`] assembles file and environment and deserializes the result;
+//! - [`SecretString`] (re-exported from `secrecy`) holds a secret value:
+//!   `Debug` prints `[REDACTED]`, there is no `Display` or `Serialize`, the
+//!   value is read with [`ExposeSecret::expose_secret`], and its memory is
+//!   wiped on drop. Only that final value is wiped: the copies made while
+//!   loading (file text, TOML table, environment strings) are not. It has no `==`: comparing a credential a client sent
+//!   needs a constant-time check;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
-//! The process structs (scheduler, executor), the `SecretString` type, and
-//! the cross-field validation build on these pieces.
+//! The process structs (scheduler, executor) and their cross-field
+//! validation build on these pieces.
 
 mod error;
 pub mod layering;
 
 pub use error::ConfigError;
+pub use secrecy::{ExposeSecret, SecretString};
