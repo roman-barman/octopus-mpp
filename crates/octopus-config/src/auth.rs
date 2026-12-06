@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::common::{invalid, non_empty, positive};
+use crate::common::{invalid, non_empty, seconds};
 use crate::{ConfigError, ExposeSecret, SecretString};
 
 /// `[auth]`: who may connect (D6).
@@ -32,7 +32,9 @@ pub struct UserConfig {
     /// The login name.
     pub name: String,
     /// The Argon2id hash of the password (`$argon2id$...`); a plain-text
-    /// password is refused (`access-control` spec).
+    /// password is refused (`access-control` spec). Only the prefix is
+    /// checked here; `octopus-auth` parses the whole hash when the
+    /// scheduler starts.
     pub password_hash: SecretString,
     /// What the user may do.
     pub role: Role,
@@ -49,13 +51,17 @@ pub enum Role {
 }
 
 impl AuthConfig {
-    /// A positive idle timeout; every user has a name of its own and an
-    /// Argon2id hash.
+    /// An idle timeout of 1 s to 100 years; every user has a name of its
+    /// own, without surrounding whitespace, and an Argon2id hash.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        positive("auth.idle_timeout_secs", self.idle_timeout_secs)?;
+        seconds("auth.idle_timeout_secs", self.idle_timeout_secs)?;
         for (index, user) in self.users.iter().enumerate() {
             let key = |field: &str| format!("auth.users[{index}].{field}");
             non_empty(&key("name"), &user.name)?;
+            if user.name.trim() != user.name {
+                let message = "must not start or end with whitespace";
+                return Err(invalid(&[&key("name")], message));
+            }
             if !user.password_hash.expose_secret().starts_with("$argon2id$") {
                 return Err(invalid(
                     &[&key("password_hash")],

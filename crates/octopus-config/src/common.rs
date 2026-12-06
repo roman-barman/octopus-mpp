@@ -78,20 +78,39 @@ pub enum LogFormat {
 }
 
 impl StorageConfig {
-    /// Rejects empty strings where a value is required to mean something.
+    /// Rejects what would only fail at the first scan: an empty endpoint or
+    /// region, half a pair of static credentials, a session token without
+    /// them, and a plain `http://` endpoint without `allow_http`.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let Some(s3) = &self.s3 else {
             return Ok(());
         };
         if let Some(endpoint) = &s3.endpoint {
             non_empty("storage.s3.endpoint", endpoint)?;
+            if endpoint.trim_start().starts_with("http://") && !s3.allow_http {
+                return Err(invalid(
+                    &["storage.s3.endpoint", "storage.s3.allow_http"],
+                    "a plain http:// endpoint needs allow_http = true",
+                ));
+            }
         }
-        non_empty("storage.s3.region", &s3.region)
+        non_empty("storage.s3.region", &s3.region)?;
+        let keys = ["storage.s3.access_key_id", "storage.s3.secret_access_key"];
+        if s3.access_key_id.is_some() != s3.secret_access_key.is_some() {
+            return Err(invalid(&keys, "set both or neither"));
+        }
+        if s3.session_token.is_some() && s3.access_key_id.is_none() {
+            let keys = ["storage.s3.session_token", keys[0], keys[1]];
+            return Err(invalid(&keys, "a session token needs both keys"));
+        }
+        Ok(())
     }
 }
 
 impl LoggingConfig {
-    /// Rejects an empty filter, which would silently log nothing.
+    /// Rejects an empty filter, which would silently log nothing. The
+    /// directive syntax is not checked here: whoever installs the log
+    /// subscriber parses it with `EnvFilter::try_new` and fails at start-up.
     pub fn validate(&self) -> Result<(), ConfigError> {
         non_empty("logging.level", &self.level)
     }
@@ -105,16 +124,25 @@ pub(crate) fn non_empty(key: &str, value: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// Fails with the key when `value` is zero.
-pub(crate) fn positive(key: &str, value: u64) -> Result<(), ConfigError> {
-    if value == 0 {
-        return Err(invalid(&[key], "must be greater than 0"));
+/// The longest duration a `_secs` key accepts: 100 years. Far beyond any
+/// sensible setting, and small enough that adding a few of them to an
+/// `Instant` or to each other cannot overflow.
+pub(crate) const MAX_SECS: u64 = 100 * 365 * 24 * 3600;
+
+/// Fails with the key unless `value` is a duration of 1 s to [`MAX_SECS`].
+pub(crate) fn seconds(key: &str, value: u64) -> Result<(), ConfigError> {
+    if value == 0 || value > MAX_SECS {
+        return Err(invalid(
+            &[key],
+            format!("must be from 1 to {MAX_SECS} seconds"),
+        ));
     }
     Ok(())
 }
 
 /// Builds a [`ConfigError::Invalid`].
 pub(crate) fn invalid(keys: &[&str], message: impl Into<String>) -> ConfigError {
+    debug_assert!(!keys.is_empty(), "every configuration error names a key");
     ConfigError::Invalid {
         keys: keys.iter().map(|key| key.to_string()).collect(),
         message: message.into(),
