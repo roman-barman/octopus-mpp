@@ -10,15 +10,21 @@
 //!   `Debug` prints `[REDACTED]`, there is no `Display` or `Serialize`, the
 //!   value is read with [`ExposeSecret::expose_secret`], and its memory is
 //!   wiped on drop. Only that final value is wiped: the copies made while
-//!   loading (file text, TOML table, environment strings) are not. It has no `==`: comparing a credential a client sent
-//!   needs a constant-time check;
+//!   loading (file text, TOML table, environment strings) are not. It has
+//!   no `==`: comparing a credential a client sent needs a constant-time
+//!   check;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
-//! The process structs (scheduler, executor) and their cross-field
-//! validation build on these pieces.
+//! The sections shared by both processes ([`StorageConfig`],
+//! [`LoggingConfig`]) and the scheduler's [`AuthConfig`] are here; the
+//! process structs that combine them follow.
 
+mod auth;
+mod common;
 mod error;
 pub mod layering;
 
+pub use auth::{AuthConfig, Role, UserConfig};
+pub use common::{LogFormat, LoggingConfig, S3Config, StorageConfig};
 pub use error::ConfigError;
 pub use secrecy::{ExposeSecret, SecretString};
