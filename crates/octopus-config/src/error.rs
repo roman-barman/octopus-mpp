@@ -67,7 +67,7 @@ pub enum ConfigError {
     },
 
     /// The keys are well-formed but their values are not acceptable, alone
-    /// (an empty path) or together (a timeout not below a retention).
+    /// (an empty region) or together (a timeout not below a retention).
     #[error("configuration {}: {message}", key_list(keys))]
     Invalid {
         /// The dotted paths of every key involved.
