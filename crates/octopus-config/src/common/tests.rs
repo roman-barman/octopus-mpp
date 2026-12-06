@@ -1,9 +1,15 @@
 //! Tests of the shared sections and the validation helpers.
 
-use super::{LogFormat, LoggingConfig, StorageConfig, invalid};
+use super::{LogFormat, LoggingConfig, SHARED_KEYS, StorageConfig, invalid};
+use crate::layering::key_table_conflict;
 
 fn storage(text: &str) -> StorageConfig {
     toml::from_str(text).unwrap()
+}
+
+#[test]
+fn the_shared_keys_have_no_conflict() {
+    assert_eq!(key_table_conflict(SHARED_KEYS), None);
 }
 
 #[test]

@@ -1,0 +1,42 @@
+# Every key of the scheduler, for the key-table test. Values differ from
+# the defaults so that the test sees the file was read.
+
+[cluster]
+bind_host = "127.0.0.1"
+bind_port = 50051
+result_retention_secs = 900
+
+[flight_sql]
+bind_host = "127.0.0.1"
+bind_port = 50061
+
+[http]
+bind_host = "127.0.0.1"
+bind_port = 8081
+statement_idle_timeout_secs = 300
+page_fetch_timeout_secs = 20
+page_rows = 500
+
+[storage.s3]
+endpoint = "http://minio:9000"
+region = "eu-central-1"
+access_key_id = "octopus"
+secret_access_key = "s3cr3t"
+session_token = "t0k3n"
+path_style = true
+allow_http = true
+
+[catalog]
+path = "/var/lib/octopus/catalog.sqlite"
+
+[auth]
+idle_timeout_secs = 1800
+users = [{ name = "ann", password_hash = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA", role = "admin" }]
+
+[history]
+event_log_dir = "/var/lib/octopus/events"
+retention_secs = 86400
+
+[logging]
+format = "json"
+level = "info,octopus_gateway=debug"

@@ -1,8 +1,11 @@
 //! Sections that the scheduler and the executor share: object storage and
 //! logging, plus the small checks both processes' validation uses.
 
+use std::path::Path;
+
 use serde::Deserialize;
 
+use crate::layering::EnvKey;
 use crate::{ConfigError, ExposeSecret, SecretString};
 
 /// `[storage]`: where table data lives (design D5).
@@ -76,6 +79,20 @@ pub enum LogFormat {
     /// Key-value text, for people.
     Text,
 }
+
+/// The keys of [`StorageConfig`] and [`LoggingConfig`], for a process's
+/// key table.
+pub(crate) const SHARED_KEYS: &[EnvKey] = &[
+    EnvKey::text("storage.s3.endpoint"),
+    EnvKey::text("storage.s3.region"),
+    EnvKey::text("storage.s3.access_key_id"),
+    EnvKey::text("storage.s3.secret_access_key"),
+    EnvKey::text("storage.s3.session_token"),
+    EnvKey::toml("storage.s3.path_style"),
+    EnvKey::toml("storage.s3.allow_http"),
+    EnvKey::text("logging.format"),
+    EnvKey::text("logging.level"),
+];
 
 impl StorageConfig {
     /// Rejects what would only fail at the first scan: an empty or
@@ -160,6 +177,22 @@ pub(crate) fn seconds(key: &str, value: u64) -> Result<(), ConfigError> {
             &[key],
             format!("must be from 1 to {MAX_SECS} seconds"),
         ));
+    }
+    Ok(())
+}
+
+/// Like [`non_empty`], for a path.
+pub(crate) fn non_empty_path(key: &str, path: &Path) -> Result<(), ConfigError> {
+    if path.as_os_str().is_empty() {
+        return Err(invalid(&[key], "must not be empty"));
+    }
+    Ok(())
+}
+
+/// Fails with the key when `value` is zero.
+pub(crate) fn positive(key: &str, value: u64) -> Result<(), ConfigError> {
+    if value == 0 {
+        return Err(invalid(&[key], "must be greater than 0"));
     }
     Ok(())
 }
