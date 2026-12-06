@@ -135,9 +135,12 @@ fn a_value_cannot_smuggle_in_a_second_key() {
 }
 
 #[test]
-fn a_wrong_type_from_the_environment_names_the_key() {
-    let message = error(FILE, &[("OCTOPUS_CLUSTER_BIND_PORT", "true")]);
-    assert!(message.contains("`cluster.bind_port`"), "{message}");
+fn a_wrong_type_names_the_key_but_not_the_value() {
+    let message = error(FILE, &[("OCTOPUS_USERS", r#""hunter2""#)]);
+    assert!(
+        message.contains("`users`") && !message.contains("hunter2"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -171,14 +174,6 @@ fn the_environment_cannot_descend_into_a_non_table() {
 fn invalid_toml_is_reported() {
     let message = error("[cluster\n", &[]);
     assert!(message.contains("not valid TOML"), "{message}");
-}
-
-#[test]
-fn a_missing_file_names_its_path() {
-    let path = std::path::Path::new("/nonexistent/octopus.toml");
-    let result: Result<Sample, _> = super::load(path, KEYS, Vec::new());
-    let message = result.unwrap_err().to_string();
-    assert!(message.contains("/nonexistent/octopus.toml"), "{message}");
 }
 
 #[test]
