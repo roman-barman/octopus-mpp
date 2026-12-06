@@ -1,0 +1,31 @@
+# Every key of the executor, each different from its default.
+id = "exec-1"
+
+[cluster]
+scheduler_url = "http://scheduler:50050"
+bind_host = "127.0.0.1"
+bind_port = 50052
+
+[resources]
+vcores = 4
+memory_pool_fraction = 0.5
+memory_pool_size = 2147483648
+
+[data]
+work_dir = "/var/lib/octopus/work"
+spill_dir = "/var/lib/octopus/spill"
+job_data_ttl_secs = 43200
+job_data_cleanup_interval_secs = 600
+
+[storage.s3]
+endpoint = "http://minio:9000"
+region = "eu-central-1"
+access_key_id = "octopus"
+secret_access_key = "s3cr3t"
+session_token = "t0k3n"
+path_style = true
+allow_http = true
+
+[logging]
+format = "json"
+level = "info,octopus_executor=debug"
