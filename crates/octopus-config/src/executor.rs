@@ -212,61 +212,56 @@ impl ExecutorConfig {
         let work = resolve("data.work_dir", &self.data.work_dir)?;
         let spill = resolve("data.spill_dir", &self.data.spill_dir)?;
         if work.starts_with(&spill) || spill.starts_with(&work) {
-            return Err(invalid(
-                &["data.spill_dir", "data.work_dir"],
-                "must not be equal or inside each other",
-            ));
+            let message = format!(
+                "must not be equal or inside each other; they resolve to `{}` and `{}`",
+                spill.display(),
+                work.display(),
+            );
+            return Err(invalid(&["data.spill_dir", "data.work_dir"], message));
         }
         Ok(())
     }
 }
 
 /// The path the operating system will use for `path`, which may not exist
-/// yet. The longest prefix of the absolute path that exists is
-/// canonicalized, so its symlinks are followed before its `..` are applied,
-/// as the operating system does; only the rest, which does not exist, is
-/// folded by its components. A prefix that exists but cannot be resolved
-/// (a symlink whose target is missing, a symlink loop, no access) is an
-/// error: the directory it will point to cannot be known.
+/// yet. The absolute path is walked one component at a time, as the
+/// operating system does: a component that exists is canonicalized at
+/// once, so a symlink is followed before any later `..` applies to it, and
+/// a `..` drops the last component of the path resolved so far. A component
+/// that does not exist yet is kept as written; the executor creates it as
+/// a plain directory. A component that exists but cannot be resolved (a
+/// symlink whose target is missing, a loop, no access) is an error: the
+/// directory it will point to cannot be known.
 ///
 /// Exact on Linux and other Unix systems, which v1 targets. On Windows
 /// `std::path::absolute` folds `..` before links are followed, and on a
 /// case-insensitive file system the parts that do not exist yet are still
 /// compared by case.
 fn resolve(key: &str, path: &Path) -> Result<PathBuf, ConfigError> {
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let components: Vec<Component<'_>> = absolute.components().collect();
-    for split in (1..=components.len()).rev() {
-        let prefix: PathBuf = components[..split].iter().collect();
-        match prefix.canonicalize() {
-            Ok(resolved) => return Ok(fold(resolved, &components[split..])),
-            Err(error) if prefix.symlink_metadata().is_ok() => {
-                let message = format!(
-                    "`{}` exists but cannot be resolved: {error}",
-                    prefix.display()
-                );
-                return Err(invalid(&[key], message));
-            }
-            Err(_) => {}
-        }
-    }
-    // Not even the root exists: fold the path as written.
-    Ok(fold(PathBuf::new(), &components))
-}
-
-/// Appends `components` to `base`, dropping `.` and folding `..` into the
-/// component before it.
-fn fold(mut base: PathBuf, components: &[Component<'_>]) -> PathBuf {
-    for component in components {
+    let absolute = std::path::absolute(path)
+        .map_err(|error| invalid(&[key], format!("cannot be made absolute: {error}")))?;
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
         match component {
-            Component::CurDir => {}
+            Component::CurDir => continue,
             Component::ParentDir => {
-                base.pop();
+                resolved.pop();
+                continue;
             }
-            other => base.push(other),
+            other => resolved.push(other),
         }
+        if resolved.symlink_metadata().is_err() {
+            continue;
+        }
+        resolved = resolved.canonicalize().map_err(|error| {
+            let message = format!(
+                "`{}` exists but cannot be resolved: {error}",
+                resolved.display()
+            );
+            invalid(&[key], message)
+        })?;
     }
-    base
+    Ok(resolved)
 }
 
 #[cfg(test)]
