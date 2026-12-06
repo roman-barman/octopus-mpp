@@ -15,6 +15,9 @@
 //! its keys explicitly in an [`EnvKey`] table, and the variable name is
 //! derived from the key, never the other way round.
 
+use std::ffi::OsString;
+use std::path::Path;
+
 use serde::de::DeserializeOwned;
 
 use crate::ConfigError;
@@ -67,9 +70,23 @@ impl EnvKey {
     }
 }
 
-/// Parses the text of a configuration file, applies the environment, and
-/// deserializes. `env` is passed in so that tests need not change the
-/// process environment.
+/// Reads the file at `path`, applies the environment, and deserializes.
+///
+/// The binaries pass `process_env(std::env::vars_os())?` as `env`.
+pub fn load<T: DeserializeOwned>(
+    path: &Path,
+    keys: &[EnvKey],
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<T, ConfigError> {
+    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.display().to_string(),
+        source,
+    })?;
+    parse(&text, keys, env)
+}
+
+/// Like [`load`], from the text of the file. `env` is passed in so that
+/// tests need not change the process environment.
 pub fn parse<T: DeserializeOwned>(
     text: &str,
     keys: &[EnvKey],
@@ -78,6 +95,52 @@ pub fn parse<T: DeserializeOwned>(
     let mut table: toml::Table = toml::from_str(text).map_err(|error| syntax(text, &error))?;
     apply_env(&mut table, keys, env)?;
     deserialize(table)
+}
+
+/// Keeps the variables whose name starts with `OCTOPUS_` in any case.
+///
+/// `std::env::vars()` panics on a name or value that is not valid Unicode,
+/// even for a variable that has nothing to do with us; this function skips
+/// those and fails only when one of ours is affected.
+pub fn process_env(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> Result<Vec<(String, String)>, ConfigError> {
+    let mut ours = Vec::new();
+    for (name, value) in vars {
+        let lossy = name.to_string_lossy();
+        if !has_prefix(&lossy) {
+            continue;
+        }
+        let not_unicode = || ConfigError::EnvNotUnicode {
+            var: lossy.to_string(),
+        };
+        let name = name.to_str().ok_or_else(not_unicode)?.to_owned();
+        let value = value.into_string().map_err(|_| not_unicode())?;
+        ours.push((name, value));
+    }
+    Ok(ours)
+}
+
+/// Describes the first conflict in a process's key table, if any.
+///
+/// Two keys conflict when they share a variable name (`a.b_c` and `a_b.c`
+/// are both `OCTOPUS_A_B_C`, so the variable would set only one of them), or
+/// when one is a table that contains the other (`storage` and
+/// `storage.endpoint`: the result would depend on the order of the
+/// environment). Each process's table is checked by a unit test.
+pub fn key_table_conflict(keys: &[EnvKey]) -> Option<String> {
+    for (index, first) in keys.iter().enumerate() {
+        for second in &keys[index + 1..] {
+            let (a, b) = (first.path, second.path);
+            if first.var_name() == second.var_name() {
+                return Some(format!("`{a}` and `{b}` share {}", first.var_name()));
+            }
+            if b.starts_with(&format!("{a}.")) || a.starts_with(&format!("{b}.")) {
+                return Some(format!("`{a}` and `{b}` overlap"));
+            }
+        }
+    }
+    None
 }
 
 /// Whether `var` carries our prefix, ignoring case, so that a lower-case

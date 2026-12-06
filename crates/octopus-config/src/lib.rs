@@ -6,12 +6,15 @@
 //! `Debug` output.
 //!
 //! - [`layering`] assembles file and environment and deserializes the result;
+//! - [`SecretString`] holds a secret value;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
-//! The process structs (scheduler, executor), the `SecretString` type, and
-//! the cross-field validation build on these pieces.
+//! The process structs (scheduler, executor) and their cross-field
+//! validation build on these pieces.
 
 mod error;
 pub mod layering;
+mod secret;
 
 pub use error::ConfigError;
+pub use secret::SecretString;
