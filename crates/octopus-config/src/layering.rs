@@ -78,9 +78,9 @@ pub fn load<T: DeserializeOwned>(
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
 ) -> Result<T, ConfigError> {
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+    let text = std::fs::read_to_string(path).map_err(|cause| ConfigError::Read {
         path: path.display().to_string(),
-        source,
+        cause,
     })?;
     parse(&text, keys, env)
 }
@@ -127,7 +127,8 @@ pub fn process_env(
 /// are both `OCTOPUS_A_B_C`, so the variable would set only one of them), or
 /// when one is a table that contains the other (`storage` and
 /// `storage.endpoint`: the result would depend on the order of the
-/// environment). Each process's table is checked by a unit test.
+/// environment). Every process's key table must be checked with it in a
+/// unit test.
 pub fn key_table_conflict(keys: &[EnvKey]) -> Option<String> {
     for (index, first) in keys.iter().enumerate() {
         for second in &keys[index + 1..] {
@@ -238,13 +239,18 @@ fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(),
 /// `serde_path_to_error` records where deserialization stopped. For an
 /// unknown key or a wrong type that is the key itself; for a missing key it
 /// is the table that lacks it, so the missing field's name is appended. A
-/// wrong type keeps only what was expected: serde's message quotes the value.
+/// wrong type or value keeps only what was expected: serde's message quotes
+/// the value. Other messages (unknown or missing field) quote only key names.
 pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
     serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
         let path = error.path().to_string();
-        let message = match error.inner().message().rsplit_once(", expected ") {
-            Some((_, expected)) => format!("wrong type or value, expected {expected}"),
-            None => error.inner().message().to_owned(),
+        let full = error.inner().message();
+        let quotes_value = full.starts_with("invalid type") || full.starts_with("invalid value");
+        let message = match full.rsplit_once(", expected ") {
+            Some((_, expected)) if quotes_value => {
+                format!("wrong type or value, expected {expected}")
+            }
+            _ => full.to_owned(),
         };
         let missing = message
             .strip_prefix("missing field `")

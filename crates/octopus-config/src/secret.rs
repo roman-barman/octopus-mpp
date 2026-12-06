@@ -11,8 +11,10 @@ use serde::{Deserialize, Deserializer};
 /// configuration struct can be logged whole (the scheduler logs its resolved
 /// configuration at start-up) without leaking it. The type deliberately
 /// implements neither `Display` nor `Serialize`: the only way to the value is
-/// [`SecretString::expose`], which makes every use visible in the code.
-#[derive(Clone, PartialEq, Eq)]
+/// [`SecretString::expose`], which makes every use visible in the code. It
+/// has no `PartialEq` either: `==` is not constant-time, so comparing a
+/// credential a client sent must use a dedicated constant-time check.
+#[derive(Clone)]
 pub struct SecretString(String);
 
 impl SecretString {
