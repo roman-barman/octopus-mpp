@@ -2,7 +2,7 @@
 //! overridable by an `OCTOPUS_*` variable, laid out in sections by topic
 //! (owner decision 2026-12-06).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -127,7 +127,8 @@ impl ExecutorConfig {
     }
 
     /// Like [`ExecutorConfig::load`], from the file's text and a given
-    /// environment.
+    /// environment. Like `load`, it reads the file system to resolve the two
+    /// directories, so its result depends on the host.
     pub fn from_toml(
         text: &str,
         env: impl IntoIterator<Item = (String, String)>,
@@ -137,7 +138,8 @@ impl ExecutorConfig {
         Ok(config)
     }
 
-    /// The checks a single key's type cannot express.
+    /// The checks a single key's type cannot express. Reads the file
+    /// system to resolve the two directories.
     pub fn validate(&self) -> Result<(), ConfigError> {
         // The id names the spill subdirectory that is emptied at start-up,
         // so `..` or a `/` in it would empty a directory outside spill_dir.
@@ -170,6 +172,7 @@ impl ExecutorConfig {
         seconds("data.job_data_cleanup_interval_secs", interval)?;
         non_empty_path("data.work_dir", &self.data.work_dir)?;
         non_empty_path("data.spill_dir", &self.data.spill_dir)?;
+        self.validate_directories()?;
         self.storage.validate()?;
         self.logging.validate()
     }
@@ -199,6 +202,66 @@ impl ExecutorConfig {
             _ => Ok(()),
         }
     }
+
+    /// `spill_dir` and `work_dir` must be disjoint: the executor empties one
+    /// and sweeps the other (D7). They are compared by component after
+    /// [`resolve`], so a symlink, `..`, or a trailing slash cannot hide an
+    /// overlap. This runs when the configuration loads; a link created
+    /// later is not seen.
+    fn validate_directories(&self) -> Result<(), ConfigError> {
+        let work = resolve("data.work_dir", &self.data.work_dir)?;
+        let spill = resolve("data.spill_dir", &self.data.spill_dir)?;
+        if work.starts_with(&spill) || spill.starts_with(&work) {
+            let message = format!(
+                "must not be equal or inside each other; they resolve to `{}` and `{}`",
+                spill.display(),
+                work.display(),
+            );
+            return Err(invalid(&["data.spill_dir", "data.work_dir"], message));
+        }
+        Ok(())
+    }
+}
+
+/// The path the operating system will use for `path`, which may not exist
+/// yet. The absolute path is walked one component at a time, as the
+/// operating system does: a component that exists is canonicalized at
+/// once, so a symlink is followed before any later `..` applies to it, and
+/// a `..` drops the last component of the path resolved so far. A component
+/// that does not exist yet is kept as written; the executor creates it as
+/// a plain directory. A component that exists but cannot be resolved (a
+/// symlink whose target is missing, a loop, no access) is an error: the
+/// directory it will point to cannot be known.
+///
+/// Exact on Linux and other Unix systems, which v1 targets. On Windows
+/// `std::path::absolute` folds `..` before links are followed, and on a
+/// case-insensitive file system the parts that do not exist yet are still
+/// compared by case.
+fn resolve(key: &str, path: &Path) -> Result<PathBuf, ConfigError> {
+    let absolute = std::path::absolute(path)
+        .map_err(|error| invalid(&[key], format!("cannot be made absolute: {error}")))?;
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir => continue,
+            Component::ParentDir => {
+                resolved.pop();
+                continue;
+            }
+            other => resolved.push(other),
+        }
+        if resolved.symlink_metadata().is_err() {
+            continue;
+        }
+        resolved = resolved.canonicalize().map_err(|error| {
+            let message = format!(
+                "`{}` exists but cannot be resolved: {error}",
+                resolved.display()
+            );
+            invalid(&[key], message)
+        })?;
+    }
+    Ok(resolved)
 }
 
 #[cfg(test)]

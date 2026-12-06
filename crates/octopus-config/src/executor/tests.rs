@@ -1,4 +1,6 @@
-//! Tests of the executor configuration.
+//! Tests of the executor configuration, `work_dir`/`spill_dir` included.
+
+use std::path::Path;
 
 use super::{ExecutorConfig, keys};
 use crate::ExposeSecret;
@@ -22,6 +24,15 @@ fn error(text: &str, pairs: &[(&str, &str)]) -> String {
         Ok(config) => panic!("expected an error, got {config:?}"),
         Err(error) => error.to_string(),
     }
+}
+
+fn with_dirs(work: &Path, spill: &Path) -> Result<ExecutorConfig, String> {
+    let (work, spill) = (work.to_string_lossy(), spill.to_string_lossy());
+    let pairs = [
+        ("OCTOPUS_DATA_WORK_DIR", &*work),
+        ("OCTOPUS_DATA_SPILL_DIR", &*spill),
+    ];
+    ExecutorConfig::from_toml(MINIMAL, env(&pairs)).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -97,4 +108,85 @@ fn both_memory_keys_are_rejected_together() {
     let message = error(MINIMAL, &pairs);
     let both = "keys `resources.memory_pool_fraction`, `resources.memory_pool_size`";
     assert!(message.contains(both), "{message}");
+}
+
+const BOTH: &str = "keys `data.spill_dir`, `data.work_dir`";
+
+#[test]
+fn overlapping_directories_name_both_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    let cases = [
+        (work.clone(), work.clone()),
+        (work.clone(), work.join("spill")),
+        (work.join("results"), work.clone()),
+        // Guards against comparing the paths as text.
+        (work.clone(), dir.path().join("work/")),
+        (work.clone(), dir.path().join("x/../work/.")),
+    ];
+    for (work, spill) in cases {
+        let message = with_dirs(&work, &spill).unwrap_err();
+        assert!(message.contains(BOTH), "{work:?} {spill:?}: {message}");
+    }
+}
+
+#[test]
+fn sibling_directories_are_disjoint_even_with_a_shared_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = with_dirs(&dir.path().join("spill"), &dir.path().join("spill2"));
+    assert!(result.is_ok(), "{result:?}");
+}
+
+#[cfg(unix)]
+mod symlinks {
+    use std::os::unix::fs::symlink;
+
+    use super::{BOTH, with_dirs};
+
+    #[test]
+    fn a_link_into_work_dir_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        symlink(&work, dir.path().join("link")).unwrap();
+        let message = with_dirs(&work, &dir.path().join("link/spill")).unwrap_err();
+        assert!(message.contains(BOTH), "{message}");
+    }
+
+    /// `link/..` is the parent of the link's target, not `dir`: a lexical
+    /// fold would see `dir/work/spill` and miss the overlap.
+    #[test]
+    fn dot_dot_after_a_link_applies_to_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
+        symlink(dir.path().join("a/b"), dir.path().join("link")).unwrap();
+        let work = dir.path().join("a/work");
+        let message = with_dirs(&work, &dir.path().join("link/../work/spill")).unwrap_err();
+        assert!(message.contains(BOTH), "{message}");
+    }
+
+    /// After `missing/..` the walk is back in `dir`, where `link` exists
+    /// and must still be followed.
+    #[test]
+    fn a_link_after_a_missing_dot_dot_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        symlink(&work, dir.path().join("link")).unwrap();
+        let spill = dir.path().join("missing/../link/spill");
+        let message = with_dirs(&work, &spill).unwrap_err();
+        assert!(message.contains(BOTH), "{message}");
+    }
+
+    #[test]
+    fn a_link_to_a_missing_target_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let spill = dir.path().join("spill");
+        symlink(dir.path().join("work/spill"), &spill).unwrap();
+        let message = with_dirs(&dir.path().join("work"), &spill).unwrap_err();
+        assert!(
+            message.starts_with("configuration key `data.spill_dir`"),
+            "{message}"
+        );
+    }
 }

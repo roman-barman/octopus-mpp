@@ -3685,6 +3685,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_path_to_error",
+ "tempfile",
  "thiserror",
  "toml",
 ]
