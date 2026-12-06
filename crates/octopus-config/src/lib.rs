@@ -9,7 +9,8 @@
 //! - [`SecretString`] (re-exported from `secrecy`) holds a secret value:
 //!   `Debug` prints `[REDACTED]`, there is no `Display` or `Serialize`, the
 //!   value is read with [`ExposeSecret::expose_secret`], and its memory is
-//!   wiped on drop. It has no `==`: comparing a credential a client sent
+//!   wiped on drop. Only that final value is wiped: the copies made while
+//!   loading (file text, TOML table, environment strings) are not. It has no `==`: comparing a credential a client sent
 //!   needs a constant-time check;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
