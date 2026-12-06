@@ -4,7 +4,7 @@
 use super::{SchedulerConfig, keys};
 use crate::ExposeSecret;
 use crate::auth::Role;
-use crate::common::LogFormat;
+use crate::common::{LogFormat, MAX_SECS};
 use crate::layering::key_table_conflict;
 
 /// A file that sets every key.
@@ -138,13 +138,14 @@ fn an_idle_timeout_not_below_the_retention_names_both_keys() {
 /// Each case sets one key through its variable; the error must name it.
 #[test]
 fn bad_values_are_rejected_by_key() {
-    let century = i64::MAX.to_string();
+    let past_max = (MAX_SECS + 1).to_string();
     let cases = [
         ("http.page_fetch_timeout_secs", "0"),
         ("cluster.result_retention_secs", "0"),
-        ("cluster.result_retention_secs", century.as_str()),
+        ("cluster.result_retention_secs", past_max.as_str()),
+        ("http.page_rows", "1000001"),
         ("catalog.path", ""),
-        ("history.event_log_dir", " "),
+        ("history.event_log_dir", " /data/events"),
         ("http.bind_host", " "),
     ];
     for (key, value) in cases {

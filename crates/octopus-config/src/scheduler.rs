@@ -96,7 +96,8 @@ pub struct HttpConfig {
     pub statement_idle_timeout_secs: u64,
     /// The longest one page fetch from the executors may take.
     pub page_fetch_timeout_secs: u64,
-    /// Rows per result page.
+    /// Rows per result page, at most 1 000 000: the gateway holds one
+    /// page per statement in memory (D7).
     pub page_rows: u64,
 }
 
@@ -194,7 +195,7 @@ impl SchedulerConfig {
             "http.page_fetch_timeout_secs",
             self.http.page_fetch_timeout_secs,
         )?;
-        positive("http.page_rows", self.http.page_rows)?;
+        positive("http.page_rows", self.http.page_rows, 1_000_000)?;
         seconds("history.retention_secs", self.history.retention_secs)?;
         self.validate_ports()?;
         // D7: the idle sweeper must drop a statement before its results

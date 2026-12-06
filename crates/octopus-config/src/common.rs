@@ -183,16 +183,13 @@ pub(crate) fn seconds(key: &str, value: u64) -> Result<(), ConfigError> {
 
 /// Like [`non_empty`], for a path.
 pub(crate) fn non_empty_path(key: &str, path: &Path) -> Result<(), ConfigError> {
-    if path.to_string_lossy().trim().is_empty() {
-        return Err(invalid(&[key], "must not be empty"));
-    }
-    Ok(())
+    non_empty(key, &path.to_string_lossy())
 }
 
-/// Fails with the key when `value` is zero.
-pub(crate) fn positive(key: &str, value: u64) -> Result<(), ConfigError> {
-    if value == 0 {
-        return Err(invalid(&[key], "must be greater than 0"));
+/// Fails with the key unless `value` is from 1 to `max`.
+pub(crate) fn positive(key: &str, value: u64, max: u64) -> Result<(), ConfigError> {
+    if value == 0 || value > max {
+        return Err(invalid(&[key], format!("must be from 1 to {max}")));
     }
     Ok(())
 }
