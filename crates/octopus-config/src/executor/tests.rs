@@ -165,6 +165,19 @@ mod symlinks {
         assert!(message.contains(BOTH), "{message}");
     }
 
+    /// After `missing/..` the walk is back in `dir`, where `link` exists
+    /// and must still be followed.
+    #[test]
+    fn a_link_after_a_missing_dot_dot_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        symlink(&work, dir.path().join("link")).unwrap();
+        let spill = dir.path().join("missing/../link/spill");
+        let message = with_dirs(&work, &spill).unwrap_err();
+        assert!(message.contains(BOTH), "{message}");
+    }
+
     #[test]
     fn a_link_to_a_missing_target_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
