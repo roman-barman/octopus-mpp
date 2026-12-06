@@ -14,6 +14,10 @@ use serde::{Deserialize, Deserializer};
 /// [`SecretString::expose`], which makes every use visible in the code. It
 /// has no `PartialEq` either: `==` is not constant-time, so comparing a
 /// credential a client sent must use a dedicated constant-time check.
+///
+/// The protection is against printing only: the value is not wiped from
+/// memory when dropped, which v1 does not need (a reader of the process's
+/// memory has the configuration file too).
 #[derive(Clone)]
 pub struct SecretString(String);
 

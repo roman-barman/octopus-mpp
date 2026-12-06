@@ -30,6 +30,14 @@ pub enum ConfigError {
         message: String,
     },
 
+    /// A process's key table has a conflict: a bug in this crate, refused
+    /// so that an override can never land on the wrong key.
+    #[error("configuration key table is inconsistent: {conflict}")]
+    KeyTable {
+        /// The two keys and how they conflict.
+        conflict: String,
+    },
+
     /// An `OCTOPUS_*` variable's name or value is not valid Unicode.
     #[error("environment variable {var} is not valid Unicode")]
     EnvNotUnicode {
