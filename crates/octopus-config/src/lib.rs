@@ -15,16 +15,18 @@
 //!   check;
 //! - [`ConfigError`] says what is wrong, always naming the key.
 //!
-//! The sections shared by both processes ([`StorageConfig`],
-//! [`LoggingConfig`]) and the scheduler's [`AuthConfig`] are here; the
-//! process structs that combine them follow.
+//! [`SchedulerConfig`] combines its own sections with those shared by both
+//! processes ([`StorageConfig`], [`LoggingConfig`]) and with [`AuthConfig`];
+//! the executor's configuration follows in the same way.
 
 mod auth;
 mod common;
 mod error;
 pub mod layering;
+pub mod scheduler;
 
 pub use auth::{AuthConfig, Role, UserConfig};
 pub use common::{LogFormat, LoggingConfig, S3Config, StorageConfig};
 pub use error::ConfigError;
+pub use scheduler::SchedulerConfig;
 pub use secrecy::{ExposeSecret, SecretString};
