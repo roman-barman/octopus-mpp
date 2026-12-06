@@ -183,7 +183,7 @@ pub(crate) fn seconds(key: &str, value: u64) -> Result<(), ConfigError> {
 
 /// Like [`non_empty`], for a path.
 pub(crate) fn non_empty_path(key: &str, path: &Path) -> Result<(), ConfigError> {
-    if path.as_os_str().is_empty() {
+    if path.to_string_lossy().trim().is_empty() {
         return Err(invalid(&[key], "must not be empty"));
     }
     Ok(())
