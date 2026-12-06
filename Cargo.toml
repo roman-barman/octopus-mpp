@@ -48,6 +48,14 @@ tonic = "0.14"
 rusqlite = { version = "0.43", features = ["bundled"] }
 tracing = "0.1.44"
 
+# Configuration (`octopus-config`): TOML parsing into `serde` structs, and
+# `serde_path_to_error` so that a type error or a missing field names the
+# full key path (`cluster.bind_port`), not only the field.
+serde = { version = "1.0.229", features = ["derive"] }
+serde_path_to_error = "0.1"
+thiserror = "2.0.21"
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
+
 # Lints every crate inherits with `[lints] workspace = true`. Warnings stay
 # warnings in a local `cargo build`; CI and the documented commands pass
 # `-D warnings`, so the same code is red there. A local `#[allow(...)]`

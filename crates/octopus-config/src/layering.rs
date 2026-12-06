@@ -1,0 +1,188 @@
+//! File plus environment: how a configuration is assembled before it is typed.
+//!
+//! Loading happens in three steps, each in its own function:
+//!
+//! 1. the TOML file is parsed into an untyped [`toml::Table`];
+//! 2. every `OCTOPUS_*` environment variable replaces (or adds) one key of
+//!    that table, so the environment wins over the file ([`apply_env`]);
+//! 3. the table is deserialized into the process's struct, whose
+//!    `#[serde(deny_unknown_fields)]` rejects unknown keys
+//!    ([`deserialize`]).
+//!
+//! An environment variable name cannot be turned back into a key by splitting
+//! on `_`, because keys contain `_` themselves (`OCTOPUS_CLUSTER_BIND_PORT`
+//! is `cluster.bind_port`, not `cluster.bind.port`). So each process lists
+//! its keys explicitly in an [`EnvKey`] table, and the variable name is
+//! derived from the key, never the other way round.
+
+use std::path::Path;
+
+use serde::de::DeserializeOwned;
+
+use crate::ConfigError;
+
+/// The prefix of every environment variable that overrides a key.
+pub const ENV_PREFIX: &str = "OCTOPUS_";
+
+/// How the text of an environment variable becomes a TOML value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnvKind {
+    /// Taken verbatim as a string: `OCTOPUS_STORAGE_S3_ENDPOINT=http://b`.
+    /// Used for every string key, so a secret that happens to look like a
+    /// number stays a string.
+    Text,
+    /// Parsed as a TOML value: `8080`, `true`, `["a", "b"]`, or an array of
+    /// inline tables for keys such as `auth.users`.
+    Toml,
+}
+
+/// One configuration key that an environment variable may override.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnvKey {
+    /// The dotted path of the key, as written in TOML: `cluster.bind_port`.
+    pub path: &'static str,
+    /// How the variable's text is turned into a value.
+    pub kind: EnvKind,
+}
+
+impl EnvKey {
+    /// A string key, taken verbatim from the environment.
+    pub const fn text(path: &'static str) -> Self {
+        Self {
+            path,
+            kind: EnvKind::Text,
+        }
+    }
+
+    /// A key of any other type, parsed as a TOML value.
+    pub const fn toml(path: &'static str) -> Self {
+        Self {
+            path,
+            kind: EnvKind::Toml,
+        }
+    }
+
+    /// The environment variable for this key: `OCTOPUS_` followed by the
+    /// path in upper case with `.` replaced by `_`.
+    pub fn var_name(&self) -> String {
+        format!("{ENV_PREFIX}{}", self.path.replace('.', "_").to_uppercase())
+    }
+}
+
+/// Reads the file at `path`, applies the environment, and deserializes.
+///
+/// `env` is passed in rather than read here so that tests do not have to
+/// change the process environment; the binaries pass `std::env::vars()`.
+pub fn load<T: DeserializeOwned>(
+    path: &Path,
+    keys: &[EnvKey],
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<T, ConfigError> {
+    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.display().to_string(),
+        source,
+    })?;
+    parse(&text, keys, env)
+}
+
+/// Like [`load`], from the text of the file.
+pub fn parse<T: DeserializeOwned>(
+    text: &str,
+    keys: &[EnvKey],
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<T, ConfigError> {
+    let mut table: toml::Table = toml::from_str(text)?;
+    apply_env(&mut table, keys, env)?;
+    deserialize(table)
+}
+
+/// Writes every `OCTOPUS_*` variable of `env` into `table` at its key.
+///
+/// A variable without the prefix is ignored; a variable with the prefix that
+/// matches no key in `keys` is an error.
+pub fn apply_env(
+    table: &mut toml::Table,
+    keys: &[EnvKey],
+    env: impl IntoIterator<Item = (String, String)>,
+) -> Result<(), ConfigError> {
+    for (var, text) in env {
+        if !var.starts_with(ENV_PREFIX) {
+            continue;
+        }
+        let Some(key) = keys.iter().find(|key| key.var_name() == var) else {
+            return Err(ConfigError::UnknownEnvVar { var });
+        };
+        let value = env_value(&var, key, text)?;
+        insert(table, key.path, value)?;
+    }
+    Ok(())
+}
+
+/// Turns the text of `var` into the value for `key`.
+fn env_value(var: &str, key: &EnvKey, text: String) -> Result<toml::Value, ConfigError> {
+    if key.kind == EnvKind::Text {
+        return Ok(toml::Value::String(text));
+    }
+    let invalid = |message: String| ConfigError::EnvValue {
+        var: var.to_owned(),
+        key: key.path.to_owned(),
+        message,
+    };
+    // A TOML value cannot be parsed on its own, only as the right-hand side
+    // of a key; anything that adds a second key (a newline followed by
+    // `x = 1`) is rejected rather than silently dropped.
+    let mut parsed: toml::Table =
+        toml::from_str(&format!("value = {text}")).map_err(|error| invalid(error.to_string()))?;
+    match (parsed.remove("value"), parsed.is_empty()) {
+        (Some(value), true) => Ok(value),
+        _ => Err(invalid("expected exactly one value".to_owned())),
+    }
+}
+
+/// Sets `table[path] = value`, creating the intermediate tables.
+fn insert(table: &mut toml::Table, path: &str, value: toml::Value) -> Result<(), ConfigError> {
+    let mut segments: Vec<&str> = path.split('.').collect();
+    let Some(last) = segments.pop() else {
+        return Ok(());
+    };
+    let mut current = table;
+    for (depth, segment) in segments.iter().enumerate() {
+        let entry = current
+            .entry(segment.to_string())
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let toml::Value::Table(next) = entry else {
+            return Err(ConfigError::Key {
+                key: segments[..=depth].join("."),
+                message: "expected a table, so the environment cannot set a key inside it"
+                    .to_owned(),
+            });
+        };
+        current = next;
+    }
+    current.insert(last.to_owned(), value);
+    Ok(())
+}
+
+/// Deserializes the assembled table into `T`, naming the key on error.
+///
+/// `serde_path_to_error` records where deserialization stopped. For an
+/// unknown key or a wrong type that is the key itself; for a missing key it
+/// is the table that lacks it, so the missing field's name is appended.
+pub fn deserialize<T: DeserializeOwned>(table: toml::Table) -> Result<T, ConfigError> {
+    serde_path_to_error::deserialize(toml::Value::Table(table)).map_err(|error| {
+        let path = error.path().to_string();
+        let message = error.inner().message().to_owned();
+        let missing = message
+            .strip_prefix("missing field `")
+            .and_then(|rest| rest.strip_suffix('`'));
+        let key = match (missing, path.as_str()) {
+            (Some(field), ".") => field.to_owned(),
+            (Some(field), table) => format!("{table}.{field}"),
+            (None, key) => key.to_owned(),
+        };
+        ConfigError::Key { key, message }
+    })
+}
+
+#[cfg(test)]
+mod tests;
