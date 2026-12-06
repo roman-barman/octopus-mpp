@@ -66,6 +66,16 @@ pub enum ConfigError {
         message: String,
     },
 
+    /// The keys are well-formed but their values are not acceptable, alone
+    /// (an empty path) or together (a timeout not below a retention).
+    #[error("configuration {}: {message}", key_list(keys))]
+    Invalid {
+        /// The dotted paths of every key involved.
+        keys: Vec<String>,
+        /// What is wrong and what is expected.
+        message: String,
+    },
+
     /// A key is unknown, missing, or has the wrong type.
     #[error("configuration key `{key}`: {message}")]
     Key {
@@ -74,4 +84,11 @@ pub enum ConfigError {
         /// What is wrong with it.
         message: String,
     },
+}
+
+/// Formats the keys of [`ConfigError::Invalid`]: "key `a`" or "keys `a`, `b`".
+fn key_list(keys: &[String]) -> String {
+    let quoted: Vec<String> = keys.iter().map(|key| format!("`{key}`")).collect();
+    let noun = if keys.len() == 1 { "key" } else { "keys" };
+    format!("{noun} {}", quoted.join(", "))
 }
