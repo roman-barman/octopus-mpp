@@ -1,0 +1,205 @@
+//! The executor's configuration (design D7, D10): one TOML file, every key
+//! overridable by an `OCTOPUS_*` variable, laid out in sections by topic
+//! (owner decision 2026-12-06).
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::ConfigError;
+use crate::common::{
+    LoggingConfig, SHARED_KEYS, StorageConfig, invalid, non_empty, non_empty_path, seconds,
+};
+use crate::layering::{self, EnvKey};
+
+/// Everything `octopus-executor` reads at start-up.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExecutorConfig {
+    /// A stable identifier shown in the monitoring API, logs, and metrics
+    /// (`observability` spec); without it Ballista generates one per start.
+    pub id: Option<String>,
+    /// `[cluster]`: how to reach the scheduler and where to listen.
+    pub cluster: ClusterConfig,
+    /// `[resources]`: CPU and memory for tasks.
+    #[serde(default)]
+    pub resources: ResourcesConfig,
+    /// `[data]`: the local directories and their clean-up. Required.
+    pub data: DataConfig,
+    /// `[storage]`: the object store, the same as on the scheduler.
+    #[serde(default)]
+    pub storage: StorageConfig,
+    /// `[logging]`: log format and levels.
+    #[serde(default)]
+    pub logging: LoggingConfig,
+}
+
+/// `[cluster]`: the link to the scheduler and the executor's own port.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClusterConfig {
+    /// The scheduler's cluster port, e.g. `http://scheduler:50050`. Required.
+    pub scheduler_url: String,
+    /// The address to listen on.
+    #[serde(default = "default_bind_host")]
+    pub bind_host: String,
+    /// The port that serves shuffle and result data (Arrow Flight) to the
+    /// cluster; never published outside it.
+    #[serde(default = "default_bind_port")]
+    pub bind_port: u16,
+}
+
+fn default_bind_host() -> String {
+    "0.0.0.0".to_owned()
+}
+
+fn default_bind_port() -> u16 {
+    50051
+}
+
+/// `[resources]`: what tasks may use (`query-execution` spec).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ResourcesConfig {
+    /// Task slots; `None` means one per CPU.
+    pub vcores: Option<u32>,
+    /// The memory pool as a fraction of the machine's memory, above 0 and at
+    /// most 1. Set this or `memory_pool_size`; with neither, 0.7.
+    pub memory_pool_fraction: Option<f64>,
+    /// The memory pool in bytes.
+    pub memory_pool_size: Option<u64>,
+}
+
+/// `[data]`: the executor's local directories (D7).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DataConfig {
+    /// Shuffle and result files, swept by the TTL below.
+    pub work_dir: PathBuf,
+    /// Spill files of sort and aggregation, in `spill_dir/<executor id>/`;
+    /// that subdirectory is emptied at start-up. Must not overlap
+    /// `work_dir`.
+    pub spill_dir: PathBuf,
+    /// Job data older than this is removed from `work_dir`; must exceed the
+    /// scheduler's `cluster.result_retention_secs`, which the executor
+    /// cannot check.
+    #[serde(default = "default_job_data_ttl")]
+    pub job_data_ttl_secs: u64,
+    /// How often the sweep runs; data may outlive the TTL by up to one
+    /// interval.
+    #[serde(default = "default_cleanup_interval")]
+    pub job_data_cleanup_interval_secs: u64,
+}
+
+fn default_job_data_ttl() -> u64 {
+    86_400
+}
+
+fn default_cleanup_interval() -> u64 {
+    3600
+}
+
+/// Every key of the executor, for environment overrides.
+pub fn keys() -> Vec<EnvKey> {
+    let own = [
+        EnvKey::text("id"),
+        EnvKey::text("cluster.scheduler_url"),
+        EnvKey::text("cluster.bind_host"),
+        EnvKey::toml("cluster.bind_port"),
+        EnvKey::toml("resources.vcores"),
+        EnvKey::toml("resources.memory_pool_fraction"),
+        EnvKey::toml("resources.memory_pool_size"),
+        EnvKey::text("data.work_dir"),
+        EnvKey::text("data.spill_dir"),
+        EnvKey::toml("data.job_data_ttl_secs"),
+        EnvKey::toml("data.job_data_cleanup_interval_secs"),
+    ];
+    own.iter().chain(SHARED_KEYS).copied().collect()
+}
+
+impl ExecutorConfig {
+    /// Loads the file at `path` with this process's environment and
+    /// validates the result: what `octopus-executor` calls at start-up.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let config: Self = layering::load_from_process(path, &keys())?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Like [`ExecutorConfig::load`], from the file's text and a given
+    /// environment.
+    pub fn from_toml(
+        text: &str,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Self, ConfigError> {
+        let config: Self = layering::parse(text, &keys(), env)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// The checks a single key's type cannot express.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        // The id names the spill subdirectory that is emptied at start-up,
+        // so `..` or a `/` in it would empty a directory outside spill_dir.
+        if let Some(id) = &self.id {
+            let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+            if id.is_empty() || !id.chars().all(allowed) {
+                let message = "must be letters, digits, `-`, or `_`: it names a directory";
+                return Err(invalid(&["id"], message));
+            }
+        }
+        let url = &self.cluster.scheduler_url;
+        non_empty("cluster.scheduler_url", url)?;
+        let rest = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"));
+        let host = rest.map(|rest| rest.split([':', '/']).next().unwrap_or_default());
+        if host.is_none_or(|host| host.is_empty() || host.contains(char::is_whitespace)) {
+            let message = "must be http:// or https:// followed by a host";
+            return Err(invalid(&["cluster.scheduler_url"], message));
+        }
+        non_empty("cluster.bind_host", &self.cluster.bind_host)?;
+        // The executor tells the cluster its configured port, so 0 (an
+        // OS-picked port) would be advertised as 0 and be unreachable.
+        if self.cluster.bind_port == 0 {
+            return Err(invalid(&["cluster.bind_port"], "must not be 0"));
+        }
+        self.validate_resources()?;
+        seconds("data.job_data_ttl_secs", self.data.job_data_ttl_secs)?;
+        let interval = self.data.job_data_cleanup_interval_secs;
+        seconds("data.job_data_cleanup_interval_secs", interval)?;
+        non_empty_path("data.work_dir", &self.data.work_dir)?;
+        non_empty_path("data.spill_dir", &self.data.spill_dir)?;
+        self.storage.validate()?;
+        self.logging.validate()
+    }
+
+    /// At most one way to size the memory pool, and a sensible value.
+    fn validate_resources(&self) -> Result<(), ConfigError> {
+        let resources = &self.resources;
+        if resources.vcores == Some(0) {
+            return Err(invalid(&["resources.vcores"], "must be greater than 0"));
+        }
+        match (resources.memory_pool_fraction, resources.memory_pool_size) {
+            (Some(_), Some(_)) => Err(invalid(
+                &[
+                    "resources.memory_pool_fraction",
+                    "resources.memory_pool_size",
+                ],
+                "set one of the two, not both",
+            )),
+            (Some(fraction), None) if !(fraction > 0.0 && fraction <= 1.0) => Err(invalid(
+                &["resources.memory_pool_fraction"],
+                "must be above 0 and at most 1",
+            )),
+            (None, Some(0)) => Err(invalid(
+                &["resources.memory_pool_size"],
+                "must be greater than 0",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
