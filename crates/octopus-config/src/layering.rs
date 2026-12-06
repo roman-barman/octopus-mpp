@@ -72,7 +72,7 @@ impl EnvKey {
 /// Reads the file at `path`, applies the environment, and deserializes.
 ///
 /// `env` is passed in rather than read here so that tests do not have to
-/// change the process environment; the binaries pass `std::env::vars()`.
+/// change the process environment.
 pub fn load<T: DeserializeOwned>(
     path: &Path,
     keys: &[EnvKey],
@@ -91,22 +91,43 @@ pub fn parse<T: DeserializeOwned>(
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
 ) -> Result<T, ConfigError> {
-    let mut table: toml::Table = toml::from_str(text)?;
+    let mut table: toml::Table = toml::from_str(text).map_err(|error| syntax(text, &error))?;
     apply_env(&mut table, keys, env)?;
     deserialize(table)
 }
 
+/// Whether `var` carries our prefix, ignoring case, so that a lower-case
+/// `octopus_cluster_bind_port` is reported instead of silently ignored.
+fn has_prefix(var: &str) -> bool {
+    var.get(..ENV_PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(ENV_PREFIX))
+}
+
+/// Builds a [`ConfigError::Syntax`] from the position of `error` in `text`.
+fn syntax(text: &str, error: &toml::de::Error) -> ConfigError {
+    let offset = error.span().map_or(0, |span| span.start);
+    let before = text.get(..offset).unwrap_or(text);
+    let line = before.matches('\n').count() + 1;
+    let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+    let column = before[line_start..].chars().count() + 1;
+    ConfigError::Syntax {
+        line,
+        column,
+        message: error.message().trim_end().to_owned(),
+    }
+}
+
 /// Writes every `OCTOPUS_*` variable of `env` into `table` at its key.
 ///
-/// A variable without the prefix is ignored; a variable with the prefix that
-/// matches no key in `keys` is an error.
+/// A variable without the prefix is ignored; a variable with the prefix in
+/// any case that matches no key in `keys` exactly is an error.
 pub fn apply_env(
     table: &mut toml::Table,
     keys: &[EnvKey],
     env: impl IntoIterator<Item = (String, String)>,
 ) -> Result<(), ConfigError> {
     for (var, text) in env {
-        if !var.starts_with(ENV_PREFIX) {
+        if !has_prefix(&var) {
             continue;
         }
         let Some(key) = keys.iter().find(|key| key.var_name() == var) else {
@@ -131,8 +152,10 @@ fn env_value(var: &str, key: &EnvKey, text: String) -> Result<toml::Value, Confi
     // A TOML value cannot be parsed on its own, only as the right-hand side
     // of a key; anything that adds a second key (a newline followed by
     // `x = 1`) is rejected rather than silently dropped.
-    let mut parsed: toml::Table =
-        toml::from_str(&format!("value = {text}")).map_err(|error| invalid(error.to_string()))?;
+    // Only the parser's message is kept: its full text quotes the value,
+    // which may be a secret.
+    let mut parsed: toml::Table = toml::from_str(&format!("value = {text}"))
+        .map_err(|error| invalid(error.message().trim_end().to_owned()))?;
     match (parsed.remove("value"), parsed.is_empty()) {
         (Some(value), true) => Ok(value),
         _ => Err(invalid("expected exactly one value".to_owned())),
