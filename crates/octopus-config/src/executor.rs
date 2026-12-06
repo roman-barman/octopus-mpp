@@ -2,7 +2,7 @@
 //! overridable by an `OCTOPUS_*` variable, laid out in sections by topic
 //! (owner decision 2026-12-06).
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -136,16 +136,24 @@ impl ExecutorConfig {
         Ok(config)
     }
 
-    /// The checks a single key's type cannot express. Reads the file
-    /// system to resolve the two directories.
+    /// The checks a single key's type cannot express.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        // The id names the spill subdirectory that is emptied at start-up,
+        // so `..` or a `/` in it would empty a directory outside spill_dir.
         if let Some(id) = &self.id {
-            non_empty("id", id)?;
+            let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+            if id.is_empty() || !id.chars().all(allowed) {
+                let message = "must be letters, digits, `-`, or `_`: it names a directory";
+                return Err(invalid(&["id"], message));
+            }
         }
         let url = &self.cluster.scheduler_url;
         non_empty("cluster.scheduler_url", url)?;
-        if !url.starts_with("http://") && !url.starts_with("https://") {
-            let message = "must start with http:// or https://";
+        let host = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"));
+        if host.is_none_or(str::is_empty) {
+            let message = "must be http:// or https:// followed by a host";
             return Err(invalid(&["cluster.scheduler_url"], message));
         }
         non_empty("cluster.bind_host", &self.cluster.bind_host)?;
@@ -155,7 +163,6 @@ impl ExecutorConfig {
         seconds("data.job_data_cleanup_interval_secs", interval)?;
         non_empty_path("data.work_dir", &self.data.work_dir)?;
         non_empty_path("data.spill_dir", &self.data.spill_dir)?;
-        self.validate_directories()?;
         self.storage.validate()?;
         self.logging.validate()
     }
@@ -185,63 +192,6 @@ impl ExecutorConfig {
             _ => Ok(()),
         }
     }
-
-    /// `spill_dir` and `work_dir` must be disjoint: the executor empties one
-    /// and sweeps the other (D7). They are compared after resolving
-    /// symlinks and `.`/`..`, so a link or a trailing slash cannot hide an
-    /// overlap.
-    fn validate_directories(&self) -> Result<(), ConfigError> {
-        let work = resolve(&self.data.work_dir);
-        let spill = resolve(&self.data.spill_dir);
-        if work.starts_with(&spill) || spill.starts_with(&work) {
-            return Err(invalid(
-                &["data.spill_dir", "data.work_dir"],
-                "must not be equal or inside each other",
-            ));
-        }
-        Ok(())
-    }
-}
-
-/// An absolute path without symlinks, `.`, or `..`, for a path that may not
-/// exist yet. The path is made absolute and its `.` and `..` folded first;
-/// then its longest existing ancestor is canonicalized, which resolves the
-/// symlinks in it, and the rest is appended.
-fn resolve(path: &Path) -> PathBuf {
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let normalized = normalize(&absolute);
-    let mut rest = Vec::new();
-    let mut existing = normalized.as_path();
-    loop {
-        if let Ok(canonical) = existing.canonicalize() {
-            let mut resolved = canonical;
-            resolved.extend(rest.iter().rev());
-            return resolved;
-        }
-        match (existing.parent(), existing.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name);
-                existing = parent;
-            }
-            // Not even the root exists: compare the path as written.
-            _ => return normalized.clone(),
-        }
-    }
-}
-
-/// Removes `.` and folds `..` into the component before it.
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

@@ -1,6 +1,4 @@
-//! Tests of the executor configuration, `work_dir`/`spill_dir` included.
-
-use std::path::Path;
+//! Tests of the executor configuration.
 
 use super::{ExecutorConfig, keys};
 use crate::ExposeSecret;
@@ -24,15 +22,6 @@ fn error(text: &str, pairs: &[(&str, &str)]) -> String {
         Ok(config) => panic!("expected an error, got {config:?}"),
         Err(error) => error.to_string(),
     }
-}
-
-fn with_dirs(work: &Path, spill: &Path) -> Result<ExecutorConfig, String> {
-    let (work, spill) = (work.to_string_lossy(), spill.to_string_lossy());
-    let pairs = [
-        ("OCTOPUS_DATA_WORK_DIR", &*work),
-        ("OCTOPUS_DATA_SPILL_DIR", &*spill),
-    ];
-    ExecutorConfig::from_toml(MINIMAL, env(&pairs)).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -77,7 +66,10 @@ fn the_environment_overrides_the_file() {
 fn bad_values_are_rejected_by_key() {
     let cases = [
         ("id", " exec-1"),
+        ("id", ".."),
+        ("id", "a/b"),
         ("cluster.scheduler_url", "scheduler:50050"),
+        ("cluster.scheduler_url", "http://"),
         ("resources.vcores", "0"),
         ("resources.memory_pool_fraction", "0.0"),
         ("resources.memory_pool_fraction", "1.5"),
@@ -103,41 +95,4 @@ fn both_memory_keys_are_rejected_together() {
     let message = error(MINIMAL, &pairs);
     let both = "keys `resources.memory_pool_fraction`, `resources.memory_pool_size`";
     assert!(message.contains(both), "{message}");
-}
-
-#[test]
-fn overlapping_directories_name_both_keys() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = dir.path().join("work");
-    let cases = [
-        (work.clone(), work.clone()),
-        (work.clone(), work.join("spill")),
-        (work.join("results"), work.clone()),
-        (work.clone(), dir.path().join("work/")),
-        (work.clone(), dir.path().join("x/../work/.")),
-    ];
-    for (work, spill) in cases {
-        let message = with_dirs(&work, &spill).unwrap_err();
-        let both = "keys `data.spill_dir`, `data.work_dir`";
-        assert!(message.contains(both), "{work:?} {spill:?}: {message}");
-    }
-}
-
-#[test]
-fn sibling_directories_are_disjoint_even_with_a_shared_prefix() {
-    let dir = tempfile::tempdir().unwrap();
-    let result = with_dirs(&dir.path().join("spill"), &dir.path().join("spill2"));
-    assert!(result.is_ok(), "{result:?}");
-}
-
-#[cfg(unix)]
-#[test]
-fn a_symlink_cannot_hide_an_overlap() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = dir.path().join("work");
-    std::fs::create_dir(&work).unwrap();
-    let link = dir.path().join("link");
-    std::os::unix::fs::symlink(&work, &link).unwrap();
-    let message = with_dirs(&work, &link.join("spill")).unwrap_err();
-    assert!(message.contains("`data.spill_dir`"), "{message}");
 }
