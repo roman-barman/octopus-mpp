@@ -57,12 +57,25 @@ fn an_invalid_error_lists_every_key() {
 fn unusable_s3_settings_name_their_keys() {
     let cases = [
         (
-            "endpoint = \"http://minio:9000\"",
+            r#"endpoint = "http://minio:9000""#,
             "`storage.s3.allow_http`",
         ),
-        ("access_key_id = \"a\"", "`storage.s3.secret_access_key`"),
-        ("secret_access_key = \"s\"", "`storage.s3.access_key_id`"),
-        ("session_token = \"t\"", "`storage.s3.session_token`"),
+        (
+            r#"endpoint = "HTTP://minio:9000""#,
+            "`storage.s3.allow_http`",
+        ),
+        (r#"endpoint = "minio:9000""#, "key `storage.s3.endpoint`"),
+        (
+            r#"endpoint = " https://minio""#,
+            "key `storage.s3.endpoint`",
+        ),
+        (r#"access_key_id = "a""#, "`storage.s3.secret_access_key`"),
+        (r#"secret_access_key = "s""#, "`storage.s3.access_key_id`"),
+        (r#"session_token = "t""#, "`storage.s3.session_token`"),
+        (
+            "access_key_id = \"a\"\nsecret_access_key = \"\"",
+            "key `storage.s3.secret",
+        ),
     ];
     for (line, key) in cases {
         let message = storage(&format!("[s3]\n{line}"))

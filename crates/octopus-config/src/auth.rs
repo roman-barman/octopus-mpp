@@ -58,10 +58,6 @@ impl AuthConfig {
         for (index, user) in self.users.iter().enumerate() {
             let key = |field: &str| format!("auth.users[{index}].{field}");
             non_empty(&key("name"), &user.name)?;
-            if user.name.trim() != user.name {
-                let message = "must not start or end with whitespace";
-                return Err(invalid(&[&key("name")], message));
-            }
             if !user.password_hash.expose_secret().starts_with("$argon2id$") {
                 return Err(invalid(
                     &[&key("password_hash")],

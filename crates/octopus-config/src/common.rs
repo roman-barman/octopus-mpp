@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::{ConfigError, SecretString};
+use crate::{ConfigError, ExposeSecret, SecretString};
 
 /// `[storage]`: where table data lives (design D5).
 ///
@@ -78,8 +78,8 @@ pub enum LogFormat {
 }
 
 impl StorageConfig {
-    /// Rejects what would only fail at the first scan: an empty endpoint or
-    /// region, half a pair of static credentials, a session token without
+    /// Rejects what would only fail at the first scan: an empty or
+    /// scheme-less endpoint, an empty region or credential, half a pair of static credentials, a session token without
     /// them, and a plain `http://` endpoint without `allow_http`.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let Some(s3) = &self.s3 else {
@@ -87,7 +87,15 @@ impl StorageConfig {
         };
         if let Some(endpoint) = &s3.endpoint {
             non_empty("storage.s3.endpoint", endpoint)?;
-            if endpoint.trim_start().starts_with("http://") && !s3.allow_http {
+            let scheme = |prefix: &str| {
+                let start = endpoint.get(..prefix.len());
+                start.is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+            };
+            if !scheme("http://") && !scheme("https://") {
+                let message = "must start with http:// or https://";
+                return Err(invalid(&["storage.s3.endpoint"], message));
+            }
+            if scheme("http://") && !s3.allow_http {
                 return Err(invalid(
                     &["storage.s3.endpoint", "storage.s3.allow_http"],
                     "a plain http:// endpoint needs allow_http = true",
@@ -95,6 +103,18 @@ impl StorageConfig {
             }
         }
         non_empty("storage.s3.region", &s3.region)?;
+        if let Some(id) = &s3.access_key_id {
+            non_empty("storage.s3.access_key_id", id)?;
+        }
+        let secrets = [
+            ("storage.s3.secret_access_key", &s3.secret_access_key),
+            ("storage.s3.session_token", &s3.session_token),
+        ];
+        for (key, secret) in secrets {
+            if let Some(secret) = secret {
+                non_empty(key, secret.expose_secret())?;
+            }
+        }
         let keys = ["storage.s3.access_key_id", "storage.s3.secret_access_key"];
         if s3.access_key_id.is_some() != s3.secret_access_key.is_some() {
             return Err(invalid(&keys, "set both or neither"));
@@ -116,10 +136,14 @@ impl LoggingConfig {
     }
 }
 
-/// Fails with the key when `value` is empty or only whitespace.
+/// Fails with the key when `value` is empty or starts or ends with
+/// whitespace: a stray space from an environment variable would otherwise
+/// turn into a name or address that matches nothing. The error does not
+/// echo the value, which may be a secret.
 pub(crate) fn non_empty(key: &str, value: &str) -> Result<(), ConfigError> {
-    if value.trim().is_empty() {
-        return Err(invalid(&[key], "must not be empty"));
+    if value.is_empty() || value.trim() != value {
+        let message = "must not be empty or start or end with whitespace";
+        return Err(invalid(&[key], message));
     }
     Ok(())
 }
