@@ -29,5 +29,5 @@ None. No specified behavior changes, so the change sets `skip_specs: true`. The 
 
 - Files: `Cargo.toml`, `Cargo.lock`, `crates/octopus-catalog/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `README.md`, `docs/architecture.md`, a new ADR, and `proposal.md`, `design.md`, `tasks.md` of `v1-read-only-engine`.
 - No Rust source file is expected to change.
-- Task group 9 of `v1-read-only-engine` gains a precondition: a delta-rs version built for DataFusion 56. The open question of design D8 (how Delta scans reach executors) stays open, and Ballista 56 adds a point to it: scan leaves that Ballista does not know need a partition resolver as well as a codec (see `design.md`, Context).
+- Task group 9 of `v1-read-only-engine` gains a precondition: a delta-rs version built for DataFusion 56. The open question of design D8 (how Delta scans reach executors) stays open, and Ballista 56 adds a point to it: a scan leaf that Ballista does not know and that has several partitions needs a partition resolver as well as a codec, and the delta-rs leaf in question is not public (see `design.md`, Context).
 - Ballista's scheduler-to-executor protocol version goes from 3 to 4. Nothing is deployed, so no cluster has to be migrated.
