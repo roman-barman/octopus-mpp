@@ -42,19 +42,26 @@ Statement ownership (owner from any session, admins, HTTP 403 for others) is def
 - **THEN** the response is HTTP 202 and the first fetch returns state `FAILED` with the planning error and no `nextUri`
 
 ### Requirement: Staged execution only
-The HTTP API SHALL run queries in staged mode only. When the execution mode in effect for a statement, from its session or from the `session` object of the request, is pipelined, `POST /v1/statement` SHALL return HTTP 400 with an error that names the setting `ballista.execution.mode`, and SHALL NOT create a query. `SET` statements SHALL still be accepted, so that a client can return its session to staged mode.
+The HTTP API SHALL run queries in staged mode only. When a query is posted and the execution mode in effect for it, from its session or from the `session` object of the request, is not staged, `POST /v1/statement` SHALL return HTTP 400 with an error that names the setting `ballista.execution.mode`, and SHALL NOT create a query. An accepted query SHALL run with the settings in effect when it was posted.
 
 #### Scenario: Session in pipelined mode
 - **WHEN** a session has set `ballista.execution.mode = 'pipelined'` and a client posts a query in it over HTTP
 - **THEN** the response is HTTP 400 with an error naming `ballista.execution.mode`, and no query is created
 
-#### Scenario: Returning to staged mode
-- **WHEN** a client of that session posts `SET ballista.execution.mode = 'staged'` and then a query
-- **THEN** both statements are accepted and the query runs in staged mode
-
 #### Scenario: Staged mode for one statement
 - **WHEN** a client of a pipelined session posts a query whose `session` object sets `ballista.execution.mode` to `staged`
 - **THEN** the query is accepted and runs in staged mode, and the session itself stays in pipelined mode
+
+#### Scenario: Mode changed after submission
+- **WHEN** a query is accepted in staged mode and its session is set to pipelined mode before the query is planned
+- **THEN** the query still runs in staged mode and returns its complete result
+
+### Requirement: Session statements
+Session statements (`SET`, `RESET`, `USE`) and catalog DDL SHALL be accepted over HTTP in any execution mode, because they do not run on the cluster. A session statement SHALL take effect before its response is sent, so that the next request sees it.
+
+#### Scenario: Returning to staged mode
+- **WHEN** a client of a pipelined session posts `SET ballista.execution.mode = 'staged'` and, as soon as the response arrives, a query
+- **THEN** both statements are accepted and the query runs in staged mode
 
 ### Requirement: Fetch results in pages
 `GET /v1/statement/{id}/{page}` SHALL return the query state, column metadata, a page of rows, and `nextUri` while more pages exist; while the query is still running the page SHALL carry no rows and a `nextUri` pointing at the same page; the final page SHALL omit `nextUri` and include execution statistics.
