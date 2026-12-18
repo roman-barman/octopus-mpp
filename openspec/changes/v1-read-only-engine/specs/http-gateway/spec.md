@@ -57,11 +57,22 @@ The HTTP API SHALL run queries in staged mode only. When a query is posted and t
 - **THEN** the query still runs in staged mode and returns its complete result
 
 ### Requirement: Session statements
-Session statements (`SET`, `RESET`, `USE`) and catalog DDL SHALL be accepted over HTTP in any execution mode, because they do not run on the cluster. A session statement SHALL take effect before its response is sent, so that the next request sees it.
+Session statements (`SET`, `SET SCHEMA`, `USE`, `SHOW`, `DESCRIBE`) and catalog DDL SHALL be accepted over HTTP in any execution mode, because they do not run on the cluster; every other statement is a query. `SET`, `SET SCHEMA`, and `USE` SHALL take effect before the response is sent, so that the next request sees them. One that fails SHALL leave the session unchanged and be reported like a planning error, as state `FAILED` on the first fetch.
 
 #### Scenario: Returning to staged mode
 - **WHEN** a client of a pipelined session posts `SET ballista.execution.mode = 'staged'` and, as soon as the response arrives, a query
 - **THEN** both statements are accepted and the query runs in staged mode
+
+#### Scenario: Failing session statement
+- **WHEN** a client posts `USE` with a schema that does not exist
+- **THEN** the response is HTTP 202, the first fetch returns state `FAILED` with the error, and the current schema is unchanged
+
+### Requirement: Protected settings in a request
+The `session` object of `POST /v1/statement` SHALL be subject to the same restrictions as `SET`: an entry that sets `octopus.user`, `octopus.role`, or a storage credential SHALL be answered with HTTP 400 naming the key, and SHALL NOT create a query.
+
+#### Scenario: Reader claims the admin role
+- **WHEN** a reader posts a `DROP TABLE` statement whose `session` object sets `octopus.role` to `admin`
+- **THEN** the response is HTTP 400 naming `octopus.role`, and the table still exists
 
 ### Requirement: Fetch results in pages
 `GET /v1/statement/{id}/{page}` SHALL return the query state, column metadata, a page of rows, and `nextUri` while more pages exist; while the query is still running the page SHALL carry no rows and a `nextUri` pointing at the same page; the final page SHALL omit `nextUri` and include execution statistics.
