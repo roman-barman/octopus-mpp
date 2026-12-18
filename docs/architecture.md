@@ -30,7 +30,7 @@ The code is a Cargo workspace of nine crates, one responsibility each
 | Crate | Responsibility |
 |---|---|
 | `octopus-config` | TOML and environment configuration types for both processes; validation and secret redaction |
-| `octopus-storage` | the object store registry for `s3://` (MinIO) and `file://`, built from configuration |
+| `octopus-storage` | the object store registry for `s3://` (any S3-compatible storage) and `file://`, built from configuration |
 | `octopus-codec` | what the scheduler and the executors must agree on over the wire: the plan codecs and the `OctopusOptions` config extension |
 | `octopus-catalog` | the persistent catalog (SQLite), DataFusion catalog and schema providers, table providers for Parquet and Delta, DDL handling |
 | `octopus-auth` | users and roles, password verification, the token store, the Flight SQL authenticator and HTTP middleware |
@@ -56,7 +56,7 @@ clients (DataGrip / ADBC / curl)
          octopus-executor                     octopus-executor
    (Ballista executor + storage + codecs)
                  │                                   │
-                 └──────────── S3 / MinIO ───────────┘
+                 └────────── S3 / SeaweedFS ─────────┘
                         Parquet · Delta Lake
 ```
 

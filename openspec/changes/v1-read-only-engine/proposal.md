@@ -8,13 +8,13 @@ Trino-class MPP engines are heavy to run (JVM, external metastore, many knobs) a
 
 - A new Cargo workspace with two deployable processes, `octopus-scheduler` and `octopus-executor`, built on the Ballista crates as dependencies (no fork). Anything that must change inside Ballista is proposed upstream, with every upstream task and pull request agreed and reviewed by the project owner first; unmerged patches are consumed through a pinned git branch.
 - A persistent, built-in table catalog (`catalog.schema.table`) managed through SQL DDL and HTTP, shared by all sessions and surviving restarts. No external metastore.
-- Reading Parquet from S3-compatible storage (MinIO first), including Hive-style partitioned directories, with credentials from process configuration.
+- Reading Parquet from S3-compatible storage (SeaweedFS on the reference stand), including Hive-style partitioned directories, with credentials from the process and never from SQL.
 - Reading Delta Lake tables from the same storage, with table schema and file list taken from the Delta transaction log.
 - An Arrow Flight SQL endpoint (gRPC) as the primary client protocol for JDBC (DataGrip), ADBC (Python), and other Arrow clients, completed with query cancellation, long-query polling, and bound parameters.
 - A thin HTTP/JSON gateway for browsers, `curl`, and services, serving the same queries and catalog operations with paged JSON or Arrow IPC results.
 - Authentication (username/password → bearer token) for every client entry point, per-user sessions, a minimal admin/reader role split, and a strict separation between client-facing ports and the cluster-internal scheduler/executor ports.
-- Operations: single TOML configuration per process, health/readiness probes, Prometheus metrics, query history, and the Ballista REST API and Web TUI as the v1 monitoring UI. A Docker Compose stand with MinIO, one scheduler, and two executors as the reference test environment.
-- A correctness harness: TPC-H (scale factor 1) generated into MinIO as Parquet plus Delta copies of all eight tables, with all 22 queries verified against reference results on both formats.
+- Operations: single TOML configuration per process, health/readiness probes, Prometheus metrics, query history, and the Ballista REST API and Web TUI as the v1 monitoring UI. A Docker Compose stand with SeaweedFS as the S3 storage, one scheduler, and two executors as the reference test environment.
+- A correctness harness: TPC-H (scale factor 1) generated into the stand's S3 storage as Parquet plus Delta copies of all eight tables, with all 22 queries verified against reference results on both formats.
 - Explicitly **not** a supported client: Ballista's native Rust/Python client protocol. Its RPCs are blocked on the cluster port; clients use Flight SQL or HTTP.
 
 Explicitly **not** in this version: writes of any kind (`INSERT`, `CTAS`, `UPDATE`, `DELETE`, `MERGE`), Hive Metastore / Glue adapters, multi-scheduler high availability, query queues and resource groups, data caching, performance tuning against Trino, a custom web UI, Kubernetes manifests of our own, and sources other than Parquet and Delta Lake on S3-compatible storage.

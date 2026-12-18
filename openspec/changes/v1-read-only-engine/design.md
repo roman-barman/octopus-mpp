@@ -44,7 +44,7 @@ octopus-mpp/
   Cargo.toml                 workspace, shared [workspace.dependencies] pinned to Ballista 56.0.0
   crates/
     octopus-config/          TOML + env config types for both processes; redaction; validation
-    octopus-storage/         ObjectStoreRegistry for s3:// (MinIO) and file://, built from config
+    octopus-storage/         ObjectStoreRegistry for s3:// and file://, built from config
     octopus-catalog/         CatalogStore trait, SQLite store, DataFusion CatalogProvider/SchemaProvider,
                              table providers factory (parquet, delta), DDL handling
     octopus-auth/            users/roles, Argon2id verification, token store, Ballista Authenticator,
@@ -58,7 +58,7 @@ octopus-mpp/
                              OpenAPI, monitoring passthrough
     octopus-scheduler/       binary: wires ballista-scheduler + flight-sql + gateway + auth + catalog + codec
     octopus-executor/        binary: wires ballista-executor + storage + codec
-  deploy/compose/            docker-compose.yml, scheduler.toml, executor.toml, MinIO bootstrap
+  deploy/compose/            docker-compose.yml, scheduler.toml, executor.toml, bucket bootstrap
   tests/integration/         Rust integration tests driving the Compose stand (Flight SQL + HTTP),
                              TPC-H generation, reference results
   docs/
@@ -122,6 +122,10 @@ DDL and session-scope statements are intercepted **before** DataFusion executes 
 ### D5. Object storage configuration
 
 `octopus-storage` builds an `ObjectStoreRegistry` from `[storage.s3]` in the process configuration (endpoint, region, access key, secret key, session token, `path_style`, `allow_http`) and registers `file://` for local development. The same registry is installed in the scheduler's `RuntimeEnv` (planning, schema inference, Delta log reads) and in the executor's (scans). SQL `SET` of storage credentials is rejected (we do not install Ballista's `S3Options` config extension). delta-rs receives the same credentials through its storage options map so Delta log reads use the same endpoint.
+
+**Where credentials come from (owner decision, 2026-12-18).** The keys of `[storage.s3]` win. Without them the process environment is asked: the standard `AWS_*` credential variables (static keys, web identity, container credentials) and, against AWS itself, the instance metadata service. No other `AWS_*` variable is read, so the environment cannot change the endpoint or the region. With a custom `endpoint` the metadata service is not asked: the process refuses to start when neither the configuration nor the environment names a credential source, because the request to the metadata address would otherwise fail late and with an error that says nothing about the missing keys. The price is that an instance role does not work together with a custom `endpoint`, not even one that belongs to AWS. An `endpoint` with a user or password in it is refused too, since the endpoint is not treated as a secret and would show in `Debug` output.
+
+**The reference S3 server is SeaweedFS (owner decision, 2026-12-18).** The stand and the integration tests use the image `chrislusf/seaweedfs` pinned to a version (4.58 passed the storage test of task 2.2). MinIO, the first choice, no longer publishes community images: they are gone from Docker Hub, and quay.io refuses anonymous pulls. The engine itself depends on no particular server.
 
 *Alternative:* Ballista's `CustomObjectStoreRegistry` driven by `SET` (rejected: credentials in SQL are a security and auditing problem and are per-session, not per-cluster).
 
@@ -208,7 +212,7 @@ Everything else in this change is built from released crates through public exte
 ### D13. Testing strategy
 
 - Unit tests in each crate (catalog store, DDL interception, config layering, token store, JSON encoding, codec round-trips).
-- Integration tests in `tests/integration` run against the Compose stand: they talk Flight SQL (Rust `arrow-flight` client) and HTTP (`reqwest`). A `make stand-up` / `stand-down` wraps Compose. TPC-H SF1 Parquet is generated once by a small Rust helper (DataFusion's `tpchgen` crate) into MinIO; Delta copies of all eight tables are written with delta-rs; reference answers come from single-node DataFusion over the same Parquet files, computed in the harness and cached.
+- Integration tests in `tests/integration` run against the Compose stand: they talk Flight SQL (Rust `arrow-flight` client) and HTTP (`reqwest`). A `make stand-up` / `stand-down` wraps Compose. TPC-H SF1 Parquet is generated once by a small Rust helper (DataFusion's `tpchgen` crate) into the stand's bucket; Delta copies of all eight tables are written with delta-rs; reference answers come from single-node DataFusion over the same Parquet files, computed in the harness and cached.
 - Fault tests kill an executor container mid-query (staged: must succeed; pipelined: must fail cleanly).
 - Client recipes in `docs/clients.md` are executed manually once per release for DataGrip; ADBC and curl recipes run in CI.
 
