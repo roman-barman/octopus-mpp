@@ -25,10 +25,10 @@ The system SHALL split each query into stages and execute their tasks on registe
 - **THEN** both executors execute scan tasks for the query, visible in the per-stage task detail of the monitoring API
 
 ### Requirement: Execution modes
-The system SHALL support a staged execution mode (default) that materializes stage output and survives task failures, and a pipelined execution mode selectable per session that streams between stages.
+The system SHALL support a staged execution mode (default) that materializes stage output and survives task failures, and a pipelined execution mode, selectable per session for queries submitted over Flight SQL, that streams between stages. The HTTP API SHALL run queries in staged mode only, as defined in `http-gateway`.
 
 #### Scenario: Session selects pipelined mode
-- **WHEN** a client runs `SET ballista.execution.mode = 'pipelined'` and then a query
+- **WHEN** a Flight SQL client runs `SET ballista.execution.mode = 'pipelined'` and then a query
 - **THEN** the query runs in pipelined mode and its results begin streaming before all stages have finished
 
 #### Scenario: Default is staged
@@ -61,7 +61,7 @@ Each executor SHALL bound the memory used by query tasks to a configured pool, S
 - **THEN** the query completes by spilling to the configured spill directory
 
 #### Scenario: Memory exhausted without spill
-- **WHEN** a hash join build side exceeds the available pool
+- **WHEN** a join runs as a hash join, without falling back to a join that can spill, and its build side exceeds the available pool
 - **THEN** the query fails with an error identifying the operator and the memory limit, and the executor keeps running other queries
 
 ### Requirement: Query cancellation

@@ -41,6 +41,21 @@ Statement ownership (owner from any session, admins, HTTP 403 for others) is def
 - **WHEN** the SQL parses but names an unknown table
 - **THEN** the response is HTTP 202 and the first fetch returns state `FAILED` with the planning error and no `nextUri`
 
+### Requirement: Staged execution only
+The HTTP API SHALL run queries in staged mode only. When the execution mode in effect for a statement, from its session or from the `session` object of the request, is pipelined, `POST /v1/statement` SHALL return HTTP 400 with an error that names the setting `ballista.execution.mode`, and SHALL NOT create a query. `SET` statements SHALL still be accepted, so that a client can return its session to staged mode.
+
+#### Scenario: Session in pipelined mode
+- **WHEN** a session has set `ballista.execution.mode = 'pipelined'` and a client posts a query in it over HTTP
+- **THEN** the response is HTTP 400 with an error naming `ballista.execution.mode`, and no query is created
+
+#### Scenario: Returning to staged mode
+- **WHEN** a client of that session posts `SET ballista.execution.mode = 'staged'` and then a query
+- **THEN** both statements are accepted and the query runs in staged mode
+
+#### Scenario: Staged mode for one statement
+- **WHEN** a client of a pipelined session posts a query whose `session` object sets `ballista.execution.mode` to `staged`
+- **THEN** the query is accepted and runs in staged mode, and the session itself stays in pipelined mode
+
 ### Requirement: Fetch results in pages
 `GET /v1/statement/{id}/{page}` SHALL return the query state, column metadata, a page of rows, and `nextUri` while more pages exist; while the query is still running the page SHALL carry no rows and a `nextUri` pointing at the same page; the final page SHALL omit `nextUri` and include execution statistics.
 
