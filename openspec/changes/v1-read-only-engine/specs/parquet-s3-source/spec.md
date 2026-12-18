@@ -29,8 +29,12 @@ The system SHALL NOT accept storage credentials through SQL `SET` statements or 
 - **THEN** requests are signed with the keys from the environment, while the endpoint and region still come from the configuration
 
 #### Scenario: Custom endpoint without credentials
-- **WHEN** a process starts with a custom `endpoint` and neither its configuration nor its `AWS_*` variables name a credential source
+- **WHEN** a process starts with a custom `endpoint` and neither its configuration nor its `AWS_*` variables have a credential source
 - **THEN** it exits with an error that says the storage credentials are missing and names the configuration keys and variables that supply them
+
+#### Scenario: Incomplete credentials in the environment
+- **WHEN** the configuration has no access key and the environment has only a part of a credential source, such as `AWS_WEB_IDENTITY_TOKEN_FILE` without `AWS_ROLE_ARN`
+- **THEN** the process exits with an error that names the missing variable, and does not try another source
 
 #### Scenario: Credential via SET rejected
 - **WHEN** a client runs `SET s3.secret_access_key = '...'`
