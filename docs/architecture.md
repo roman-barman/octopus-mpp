@@ -100,6 +100,7 @@ matches the code.
 
 | Extension point | Implemented in | Why |
 |---|---|---|
+| `ObjectStoreRegistry` (DataFusion) | `octopus-storage`, `StorageRegistry` | builds the store of an `s3://` bucket on first use from `[storage.s3]`, so that credentials come only from the process configuration; DataFusion's default registry knows only `file://` |
 
 ## Decisions
 
