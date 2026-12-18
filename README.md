@@ -99,7 +99,7 @@ Every pull request runs the `ci` workflow (`.github/workflows/ci.yml`), one job 
 `cargo deny` is not part of the toolchain; install once the version `ci.yml` pins in `CARGO_DENY_VERSION`:
 
 ```
-cargo install cargo-deny --locked --version 0.20.2
+cargo install cargo-deny --locked --version 0.22.3
 ```
 
 The lints every crate inherits are in `[workspace.lints]` of the root `Cargo.toml`: `unsafe_code` is forbidden, `clippy::unwrap_used` is an error outside tests, and `missing_docs`, `unreachable_pub`, and `clippy::all` are warnings that CI turns into errors. A local `#[allow(...)]` or `#[expect(...)]` is a decision, so every one states its `reason = "..."`; `clippy::allow_attributes_without_reason` rejects one without it. The gates are specified in `openspec/specs/ci-quality-gates/spec.md`.

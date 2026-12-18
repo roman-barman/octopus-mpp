@@ -21,22 +21,7 @@ all-features = true
 version = 2
 unmaintained = "workspace"
 yanked = "warn"
-ignore = [
-    # quick-xml 0.39 (fixed in 0.41) comes only through object_store 0.13,
-    # which requires quick-xml ^0.39; object_store 0.13 is the version
-    # DataFusion 55, Ballista 55, and deltalake 1.1 are built for. object_store
-    # parses XML only from responses of the S3 endpoint in our configuration,
-    # never from client input. This holds while (a) the endpoint is set only
-    # per process, as the `parquet-s3-source` spec configures it, and no table
-    # `OPTIONS` or SQL `SET` can choose one (the spec forbids that explicitly
-    # only for credentials), and (b) credentials are the static keys of
-    # `[storage.s3]` (design D5), so object_store never parses STS responses
-    # (web identity, assume role). Revisit these entries if either changes.
-    # Remove both with the move to object_store 0.14 (owner decision
-    # 2026-12-03).
-    { id = "RUSTSEC-2026-0194", reason = "quick-xml ^0.39 pinned by object_store 0.13; XML only from the configured S3 endpoint" },
-    { id = "RUSTSEC-2026-0195", reason = "quick-xml ^0.39 pinned by object_store 0.13; XML only from the configured S3 endpoint" },
-]
+ignore = []
 
 [licenses]
 # Permissive licenses only; a crate licensed under none of these fails the gate.
@@ -75,43 +60,34 @@ wildcards = "deny"
 # require in different major versions; none is a direct dependency of ours.
 # Revisit the list with every Ballista upgrade.
 skip = [
-    # brotli 8 (parquet) uses brotli-decompressor 5; deltalake-core uses 6.
-    { crate = "alloc-no-stdlib:<3", reason = "brotli 8 via parquet vs brotli-decompressor 6 via deltalake-core" },
-    { crate = "alloc-stdlib:<0.3", reason = "brotli 8 via parquet vs brotli-decompressor 6 via deltalake-core" },
-    { crate = "brotli-decompressor:<6", reason = "brotli 8 via parquet vs brotli-decompressor 6 via deltalake-core" },
-    # base64 0.22: object_store, reqwest 0.12, tonic; 0.23: arrow, parquet, datafusion.
-    { crate = "base64:<0.23", reason = "object_store and tonic on 0.22, arrow and datafusion on 0.23" },
-    # RustCrypto 0.10 generation (sha1, md-5 0.10, blake2: object_store,
-    # aws-config via deltalake-aws) vs 0.11 (sha2, hmac: datafusion-functions, aws-sigv4).
-    { crate = "block-buffer:<0.12", reason = "RustCrypto digest 0.10 via object_store and aws-config, 0.11 via datafusion" },
-    { crate = "crypto-common:<0.2", reason = "RustCrypto digest 0.10 via object_store and aws-config, 0.11 via datafusion" },
-    { crate = "digest:<0.11", reason = "RustCrypto digest 0.10 via object_store and aws-config, 0.11 via datafusion" },
-    { crate = "md-5:<0.11", reason = "object_store on md-5 0.10, datafusion-functions on 0.11" },
-    { crate = "cpufeatures:<0.3", reason = "sha1 0.10 (aws-config) on 0.2, sha2 0.11 and blake3 on 0.3" },
+    # base64 0.22: tonic; 0.23: arrow, parquet, datafusion, object_store, reqwest.
+    { crate = "base64:<0.23", reason = "tonic on 0.22, arrow, datafusion and object_store on 0.23" },
+    # RustCrypto 0.10 generation: crc-fast; 0.11: blake2, md-5, sha2 (datafusion-functions).
+    { crate = "crypto-common:<0.2", reason = "RustCrypto digest 0.10 via crc-fast, 0.11 via datafusion" },
+    { crate = "digest:<0.11", reason = "RustCrypto digest 0.10 via crc-fast, 0.11 via datafusion" },
     # hashbrown 0.14: dashmap 6; 0.15 (with foldhash 0.1): petgraph; 0.17: arrow, datafusion.
     { crate = "hashbrown:<0.17", reason = "dashmap 6 on 0.14, petgraph on 0.15, arrow and datafusion on 0.17" },
     { crate = "foldhash:<0.2", reason = "hashbrown 0.15 via petgraph on 0.1, datafusion on 0.2" },
-    # getrandom 0.2: ring; 0.3: rand 0.9; 0.4: rand 0.10, uuid, tempfile.
-    { crate = "getrandom:<0.4", reason = "ring on 0.2, rand 0.9 on 0.3, rand 0.10 and uuid on 0.4" },
-    # rand 0.9: datafusion, delta kernel; 0.10: ballista, deltalake-core, object_store.
+    # parking_lot 0.12: tokio, object_store; 0.13: ballista, datafusion.
+    # dashmap 6 uses lock_api 0.4 and parking_lot_core 0.9 directly.
+    { crate = "lock_api:<0.5", reason = "parking_lot 0.12 (tokio, object_store) and dashmap 6 on 0.4, parking_lot 0.13 on 0.5" },
+    { crate = "parking_lot:<0.13", reason = "tokio and object_store on 0.12, ballista and datafusion on 0.13" },
+    { crate = "parking_lot_core:<0.10", reason = "parking_lot 0.12 (tokio, object_store) and dashmap 6 on 0.9, parking_lot 0.13 on 0.10" },
+    # getrandom 0.3: rand 0.9; 0.4: rand 0.10, uuid, ahash, tempfile.
+    { crate = "getrandom:<0.4", reason = "rand 0.9 on 0.3, rand 0.10 and uuid on 0.4" },
+    # rand 0.9: datafusion; 0.10: ballista, object_store.
     { crate = "rand:<0.10", reason = "datafusion on rand 0.9, ballista and object_store on 0.10" },
     { crate = "rand_core:<0.10", reason = "datafusion on rand 0.9, ballista and object_store on 0.10" },
-    # itertools 0.14: object_store, deltalake-core, delta kernel; 0.15: datafusion, ballista, prost.
-    { crate = "itertools:<0.15", reason = "object_store and deltalake on 0.14, datafusion and ballista on 0.15" },
     # num-bigint 0.4: bigdecimal; 0.5: arrow-buffer, parquet.
     { crate = "num-bigint:<0.5", reason = "bigdecimal on 0.4, arrow and parquet on 0.5" },
     # Code generators of the build: tonic-build on prettyplease 0.2 and syn 2,
-    # prost-build on prettyplease 0.3; syn 2 is also used by older proc-macros
-    # (aws-smithy, tracing-attributes, sqlparser_derive), syn 3 by serde, tokio, datafusion-macros.
+    # prost-build on prettyplease 0.3 and syn 3; syn 2 is also used by older
+    # proc-macros (prost-derive, tracing-attributes, zerocopy-derive), syn 3
+    # by serde, tokio, datafusion-macros.
     { crate = "prettyplease:<0.3", reason = "tonic-build on 0.2, prost-build on 0.3" },
-    { crate = "syn:<3", reason = "older proc-macros (tonic-build, aws-smithy, sqlparser_derive) on syn 2, serde and tokio on syn 3" },
-    # reqwest 0.12 (with tower-http 0.6): object_store; 0.13: delta kernel;
-    # tower-http 0.7: ballista-scheduler.
-    { crate = "reqwest:<0.13", reason = "object_store on reqwest 0.12, delta kernel on 0.13" },
+    { crate = "syn:<3", reason = "tonic-build and older proc-macros (prost-derive, tracing-attributes) on syn 2, serde and tokio on syn 3" },
+    # tower-http 0.6: reqwest 0.13 (object_store); 0.7: ballista-scheduler.
     { crate = "tower-http:<0.7", reason = "reqwest on tower-http 0.6, ballista-scheduler on 0.7" },
-    # zstd 0.13: arrow-ipc, parquet, datafusion; 0.14: compression-codecs (async-compression).
-    { crate = "zstd:<0.14", reason = "arrow, parquet, datafusion on zstd 0.13, compression-codecs on 0.14" },
-    { crate = "zstd-safe:<8", reason = "arrow, parquet, datafusion on zstd 0.13, compression-codecs on 0.14" },
 ]
 
 [sources]
