@@ -36,6 +36,10 @@ The system SHALL provide a `octopus-executor` executable that registers with a s
 - **WHEN** an executor configuration sets `spill_dir` equal to `work_dir`, or one inside the other
 - **THEN** the executor exits with a non-zero status before registering, with an error naming both keys
 
+#### Scenario: Spill directory cannot be measured
+- **WHEN** an executor starts and the free space of the filesystem that holds `spill_dir` cannot be read
+- **THEN** the executor exits with a non-zero status before registering, with an error naming `spill_dir`
+
 ### Requirement: Configuration sources
 Each process SHALL read a single TOML configuration file and SHALL allow any value to be overridden by an environment variable, with environment variables taking precedence.
 
