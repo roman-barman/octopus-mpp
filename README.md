@@ -49,7 +49,7 @@ clients (DataGrip / ADBC / curl)
 More detail, and the reasons behind it:
 
 - [`docs/architecture.md`](docs/architecture.md) — components, crates, ports, and (as they are built) the query lifecycle and the Ballista extension points we use
-- [`docs/adr/`](docs/adr/) — architecture decision records: [ADR-0001](docs/adr/0001-ballista-as-dependency.md) Ballista as a dependency, [ADR-0002](docs/adr/0002-workspace-layout.md) workspace layout
+- [`docs/adr/`](docs/adr/) — architecture decision records: [ADR-0001](docs/adr/0001-ballista-as-dependency.md) Ballista as a dependency, [ADR-0002](docs/adr/0002-workspace-layout.md) workspace layout, [ADR-0008](docs/adr/0008-engine-set-56.md) engine set 56
 
 ## How work is organized
 
@@ -108,9 +108,9 @@ The lints every crate inherits are in `[workspace.lints]` of the root `Cargo.tom
 
 | Piece | Source |
 |---|---|
-| SQL planning and execution | [Apache DataFusion](https://datafusion.apache.org/) 55 |
-| Distributed scheduling, shuffle, AQE | [Ballista](https://datafusion.apache.org/ballista/) 55 |
-| Delta Lake reads | [delta-rs](https://github.com/delta-io/delta-rs) 1.1 (`deltalake` 1.1, built for DataFusion 55) |
+| SQL planning and execution | [Apache DataFusion](https://datafusion.apache.org/) 56 |
+| Distributed scheduling, shuffle, AQE | [Ballista](https://datafusion.apache.org/ballista/) 56 |
+| Delta Lake reads | [delta-rs](https://github.com/delta-io/delta-rs), added with Delta Lake support on its first release for DataFusion 56 |
 | Client protocol | [Arrow Flight SQL](https://arrow.apache.org/docs/format/FlightSql.html) |
 | Object storage | [`object_store`](https://docs.rs/object_store) (S3 / MinIO) |
 

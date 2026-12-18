@@ -14,7 +14,7 @@ This is a skeleton written before the engine code exists. Sections marked
 ## Components
 
 octopus-mpp is two processes built on [Ballista](https://datafusion.apache.org/ballista/)
-55, which is used as a dependency, not a fork ([ADR-0001](adr/0001-ballista-as-dependency.md)).
+56, which is used as a dependency, not a fork ([ADR-0001](adr/0001-ballista-as-dependency.md)).
 
 - **`octopus-scheduler`** embeds the Ballista scheduler and adds what Ballista
   does not have: the persistent catalog, authentication, the Flight SQL
@@ -107,3 +107,4 @@ matches the code.
 |---|---|
 | [0001](adr/0001-ballista-as-dependency.md) | Ballista as a dependency |
 | [0002](adr/0002-workspace-layout.md) | Workspace layout |
+| [0008](adr/0008-engine-set-56.md) | Engine set 56, without delta-rs for now |
