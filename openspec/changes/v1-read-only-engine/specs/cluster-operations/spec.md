@@ -81,14 +81,14 @@ The scheduler SHALL detect an executor that stops sending heartbeats and SHALL r
 - **THEN** the scheduler marks it dead after the heartbeat timeout, excludes it from new task placement, and handles its running tasks as described in `query-execution`
 
 ### Requirement: Reference Docker Compose stand
-The repository SHALL provide a Docker Compose definition that starts an S3-compatible storage server (SeaweedFS), one scheduler, and two executors as separate containers on a shared network, with a bucket for test data already created. The storage server SHALL require credentials.
+The repository SHALL provide a Docker Compose definition that starts an S3-compatible storage server (SeaweedFS), one scheduler, and two executors as separate containers on a shared network, with a bucket for test data already created. The storage server's S3 port SHALL require credentials.
 
 #### Scenario: Stand comes up from scratch
 - **WHEN** `docker compose up` is run in the `deploy/compose` directory on a clean machine with Docker installed
 - **THEN** within two minutes the scheduler's `/readyz` returns 200, two executors are listed, and the test bucket exists
 
 #### Scenario: Storage server checks credentials
-- **WHEN** a request to the stand's storage server is unsigned or signed with a wrong key
+- **WHEN** a request to the S3 port of the stand's storage server is unsigned or signed with a wrong key
 - **THEN** the server refuses it
 
 #### Scenario: Smoke query on the stand
