@@ -73,7 +73,7 @@ Flight SQL and HTTP SHALL be served only on their configured client ports; the s
 
 #### Scenario: Compose stand exposes only client ports
 - **WHEN** the reference Docker Compose stand is started
-- **THEN** only the Flight SQL and HTTP ports of the scheduler (and MinIO's ports for test setup) are published to the host
+- **THEN** only the Flight SQL and HTTP ports of the scheduler (and the S3 port of the storage server for test setup) are published to the host
 
 #### Scenario: Native client RPC on the cluster port
 - **WHEN** a process on the cluster network calls the Ballista `ExecuteQuery` RPC on the scheduler's executor-facing port

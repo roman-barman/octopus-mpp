@@ -81,11 +81,11 @@ The scheduler SHALL detect an executor that stops sending heartbeats and SHALL r
 - **THEN** the scheduler marks it dead after the heartbeat timeout, excludes it from new task placement, and handles its running tasks as described in `query-execution`
 
 ### Requirement: Reference Docker Compose stand
-The repository SHALL provide a Docker Compose definition that starts MinIO, one scheduler, and two executors as separate containers on a shared network, with MinIO pre-provisioned with a bucket for test data.
+The repository SHALL provide a Docker Compose definition that starts an S3-compatible storage server (SeaweedFS), one scheduler, and two executors as separate containers on a shared network, with a bucket for test data already created.
 
 #### Scenario: Stand comes up from scratch
 - **WHEN** `docker compose up` is run in the `deploy/compose` directory on a clean machine with Docker installed
-- **THEN** within two minutes the scheduler's `/readyz` returns 200, two executors are listed, and the MinIO bucket exists
+- **THEN** within two minutes the scheduler's `/readyz` returns 200, two executors are listed, and the test bucket exists
 
 #### Scenario: Smoke query on the stand
 - **WHEN** a Parquet file is uploaded to the bucket and a client runs `SELECT count(*)` over it through Flight SQL

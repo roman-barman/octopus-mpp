@@ -16,11 +16,11 @@ octopus-mpp aims at the space Trino occupies — analysts and services querying 
 
 ## What v1 will do
 
-- **Query** Parquet tables (including Hive-partitioned layouts) and Delta Lake tables stored in MinIO or any S3-compatible storage, distributed across executors.
+- **Query** Parquet tables (including Hive-partitioned layouts) and Delta Lake tables stored in any S3-compatible storage, distributed across executors.
 - **Catalog** tables as `catalog.schema.table` in a built-in persistent catalog managed with SQL DDL or HTTP. No Hive Metastore.
 - **Connect** over Arrow Flight SQL (JDBC for DataGrip, ADBC for Python) as the primary protocol, or over a thin HTTP/JSON gateway for browsers, `curl`, and services.
 - **Authenticate** every client with username/password, issue per-session tokens, and separate the `admin` and `reader` roles.
-- **Operate** with health probes, Prometheus metrics, query history, and the Ballista monitoring UI. A Docker Compose stand with MinIO, one scheduler, and two executors is the reference environment.
+- **Operate** with health probes, Prometheus metrics, query history, and the Ballista monitoring UI. A Docker Compose stand with SeaweedFS as the S3 storage, one scheduler, and two executors is the reference environment.
 - **Verify** correctness with the 22 TPC-H queries over both Parquet and Delta copies of the data.
 
 Not in v1: writes of any kind, Hive Metastore/Glue adapters, multi-scheduler HA, query queues, caching, performance tuning, a custom UI.
@@ -42,7 +42,7 @@ clients (DataGrip / ADBC / curl)
   octopus-executor                     octopus-executor
   (Ballista executor + storage + codecs)
           │                                   │
-          └──────────── S3 / MinIO ───────────┘
+          └────────── S3 / SeaweedFS ─────────┘
                  Parquet · Delta Lake
 ```
 
@@ -112,7 +112,7 @@ The lints every crate inherits are in `[workspace.lints]` of the root `Cargo.tom
 | Distributed scheduling, shuffle, AQE | [Ballista](https://datafusion.apache.org/ballista/) 56 |
 | Delta Lake reads | [delta-rs](https://github.com/delta-io/delta-rs), added with Delta Lake support on its first release for DataFusion 56 |
 | Client protocol | [Arrow Flight SQL](https://arrow.apache.org/docs/format/FlightSql.html) |
-| Object storage | [`object_store`](https://docs.rs/object_store) (S3 / MinIO) |
+| Object storage | [`object_store`](https://docs.rs/object_store) (any S3-compatible storage) |
 
 ## License
 

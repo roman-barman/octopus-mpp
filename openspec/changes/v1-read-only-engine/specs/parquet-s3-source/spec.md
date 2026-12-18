@@ -2,23 +2,35 @@
 
 ## Purpose
 
-Defines how the engine reads Parquet tables stored in S3-compatible object storage such as MinIO, including partitioned layouts and the pruning behavior users can rely on.
+Defines how the engine reads Parquet tables stored in S3-compatible object storage such as SeaweedFS, including partitioned layouts and the pruning behavior users can rely on.
 
 ## ADDED Requirements
 
 ### Requirement: S3-compatible storage configuration
 The system SHALL read Parquet data from any S3-compatible endpoint configured per process with endpoint URL, region, access key, secret key, optional session token, path-style addressing flag, and an allow-HTTP flag; the same configuration SHALL apply on scheduler and executors.
 
-#### Scenario: MinIO over HTTP with path-style URLs
-- **WHEN** storage is configured with `endpoint = "http://minio:9000"`, `path_style = true`, `allow_http = true`
+#### Scenario: Local S3 server over HTTP with path-style URLs
+- **WHEN** storage is configured with `endpoint = "http://seaweedfs:8333"`, `path_style = true`, `allow_http = true`
 - **THEN** `s3://bucket/path/` locations resolve and files are read successfully
 
 #### Scenario: Wrong credentials
 - **WHEN** the configured secret key is wrong
 - **THEN** table registration and queries fail with an access-denied error that names the bucket but not the credentials
 
+#### Scenario: Credentials inside the endpoint URL
+- **WHEN** a process starts with an `endpoint` that contains a user or a password
+- **THEN** it exits with an error that names the key `storage.s3.endpoint` and does not repeat the value
+
 ### Requirement: Credentials never travel through SQL
-The system SHALL NOT accept storage credentials through SQL `SET` statements or table options; credentials come only from process configuration.
+The system SHALL NOT accept storage credentials through SQL `SET` statements or table options. Credentials SHALL come only from the process: from its configuration or, when the configuration has none, from the standard AWS credential sources of its environment (the `AWS_*` credential variables and the instance metadata service). With a custom endpoint the instance metadata service SHALL NOT be used.
+
+#### Scenario: Credentials from the environment
+- **WHEN** the configuration has no access key and the process environment has `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+- **THEN** requests are signed with the keys from the environment, while the endpoint and region still come from the configuration
+
+#### Scenario: Custom endpoint without credentials
+- **WHEN** a process starts with a custom `endpoint` and neither its configuration nor its `AWS_*` variables name a credential source
+- **THEN** it exits with an error that says the storage credentials are missing and names the configuration keys and variables that supply them
 
 #### Scenario: Credential via SET rejected
 - **WHEN** a client runs `SET s3.secret_access_key = '...'`
