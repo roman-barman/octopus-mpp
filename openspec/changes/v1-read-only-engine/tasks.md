@@ -66,7 +66,7 @@ Every pull request is limited to 500 changed lines and 20 files (`pr-size-gate`)
 - [ ] 5.6 Verify nested-type reading (struct/list/map fixture) and the credential-via-`SET` rejection in integration tests
 - [ ] 5.7 Fault test: kill an executor container during a staged query and assert success; during a pipelined query and assert a clear failure; verify both in the integration suite
 - [ ] 5.8 Verify the retry budget: with the maximum task attempts set to 1 and an executor killed mid-query, the query fails with an error that includes the last task error; verify in the integration suite
-- [ ] 5.9 Verify memory behavior on an executor with a small memory pool: a large sort completes by spilling to the spill directory, and a hash join whose build side exceeds the pool fails with an error naming the operator and the limit while a concurrent query from another session completes; verify both in the integration suite
+- [ ] 5.9 Verify memory behavior on an executor with a small memory pool: a large sort completes by spilling to the spill directory, and a hash join whose build side exceeds the pool fails with an error naming the operator and the limit while a concurrent query from another session completes (the test sets `ballista.optimizer.hash_join_max_build_partition_bytes = 0` for that session, because by default Ballista replaces a partitioned hash join with a large build partition by a sort-merge join, which spills); verify both in the integration suite
 - [ ] 5.10 Verify a wrong S3 secret key makes registration and queries fail with an access-denied error that names the bucket and contains neither key; verify in the integration suite with a second scheduler configuration
 
 ## 6. Authentication, sessions, and network boundaries
@@ -106,9 +106,9 @@ Every pull request is limited to 500 changed lines and 20 files (`pr-size-gate`)
 
 ## 9. Delta Lake
 
-Before starting this group, stop and ask the owner how Delta scans reach executors (design D8 and Open Questions: delta-rs 1.1 has no physical codec for `DeltaScanExec`); tasks 9.2 and 9.3 are revised by that decision.
+Before starting this group, check that delta-rs has a release built for DataFusion 56; if it has none, the owner chooses between waiting and a git pin. Then stop and ask the owner how Delta scans reach executors (design D8 and Open Questions: delta-rs 1.1, the version examined, has no physical codec for `DeltaScanExec`, and a custom scan leaf with several partitions needs a partition resolver); tasks 9.2 and 9.3 are revised by that decision.
 
-- [ ] 9.1 Add `deltalake` dependency; implement Delta `TableDef` → a `DeltaScanNext` provider (`DeltaTable::table_provider()`) (latest version, or version pinned via `OPTIONS (version = 'N')`) in `octopus-catalog` with storage options from `[storage.s3]`; verify a unit test loads a local Delta fixture at latest and at a pinned version
+- [ ] 9.1 Add the `deltalake` dependency, on a release built for DataFusion 56 (or the git pin the owner chose); implement Delta `TableDef` → a `DeltaScanNext` provider (`DeltaTable::table_provider()`) (latest version, or version pinned via `OPTIONS (version = 'N')`) in `octopus-catalog` with storage options from `[storage.s3]`; verify a unit test loads a local Delta fixture at latest and at a pinned version
 - [ ] 9.2 **Blocked on the owner's decision in design D8 (Open Questions); revised before it starts.** Add the Delta branch to `OctopusLogicalCodec`/`OctopusPhysicalCodec` in `octopus-codec` (Delta first, Ballista default fallback), constructed with the `[storage.s3]` options; the binaries already install them (3.1, 3.2); verify a codec round-trip unit test for a Delta scan plan, and record in `docs/delta.md` whether executor-side decoding opens the Delta log (design D8)
 - [ ] 9.3 Write Delta copies of all eight TPC-H tables into MinIO in the harness (delta-rs writer), including one partitioned table and one with deletion vectors and column mapping; verify tables register by location and `DESCRIBE` matches the log schema
 - [ ] 9.4 Run the 22 TPC-H queries over the Delta tables; verify results equal the Parquet results
