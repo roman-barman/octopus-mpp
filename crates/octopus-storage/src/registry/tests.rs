@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -6,7 +8,7 @@ use object_store::client::{
     HttpClient, HttpConnector, HttpError, HttpRequest, HttpResponse, HttpService,
 };
 use object_store::path::Path;
-use object_store::{ClientOptions, ObjectStoreExt, PutPayload};
+use object_store::{ClientConfigKey, ClientOptions, ObjectStoreExt, PutPayload};
 
 use super::*;
 
@@ -38,7 +40,7 @@ fn error(registry: &StorageRegistry, location: &str) -> String {
 
 /// The value the builder for bucket `data` ends up with for `key`.
 fn built(s3: &S3Config, env: &[(&str, &str)], key: AmazonS3ConfigKey) -> Option<String> {
-    let env = env.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+    let env = env.iter().map(|(k, v)| (k.into(), v.into()));
     s3_builder(s3, "data", env).unwrap().get_config_value(&key)
 }
 
@@ -167,14 +169,40 @@ fn environment_supplies_credentials_only_when_the_configuration_has_none() {
     let env = [
         ("AWS_ACCESS_KEY_ID", "env-id"),
         ("AWS_SECRET_ACCESS_KEY", "env-secret"),
+        ("AWS_SESSION_TOKEN", "env-token"),
     ];
     let mut s3 = s3_config("http://minio:9000");
     let id = AmazonS3ConfigKey::AccessKeyId;
+    s3.session_token = None;
     assert_eq!(built(&s3, &env, id).as_deref(), Some("key-id"));
+    assert_eq!(built(&s3, &env, AmazonS3ConfigKey::Token), None);
     s3.access_key_id = None;
     s3.secret_access_key = None;
-    s3.session_token = None;
     assert_eq!(built(&s3, &env, id).as_deref(), Some("env-id"));
+    // Set but empty, as Compose passes on a variable the host does not have.
+    assert_eq!(built(&s3, &[("AWS_ACCESS_KEY_ID", "")], id), None);
+}
+
+#[test]
+fn an_environment_variable_that_is_not_unicode_is_skipped() {
+    let mut s3 = s3_config("http://minio:9000");
+    s3.access_key_id = None;
+    let broken = OsStr::from_bytes(b"\xff").to_owned();
+    let env = [
+        (broken.clone(), "x".into()),
+        ("AWS_ROLE_ARN".into(), broken),
+    ];
+    let builder = s3_builder(&s3, "data", env).unwrap();
+    assert_eq!(builder.get_config_value(&AmazonS3ConfigKey::RoleArn), None);
+}
+
+#[test]
+fn plain_http_is_allowed_only_by_the_setting() {
+    let mut s3 = s3_config("http://minio:9000");
+    let key = AmazonS3ConfigKey::Client(ClientConfigKey::AllowHttp);
+    assert_eq!(built(&s3, &[], key).as_deref(), Some("true"));
+    s3.allow_http = false;
+    assert_eq!(built(&s3, &[], key).as_deref(), Some("false"));
 }
 
 #[test]

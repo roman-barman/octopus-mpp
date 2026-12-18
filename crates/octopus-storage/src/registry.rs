@@ -1,5 +1,6 @@
 //! [`StorageRegistry`]: from a table location to the store that holds it.
 
+use std::ffi::OsString;
 use std::sync::Arc;
 
 use datafusion::common::{DataFusionError, Result, config_err};
@@ -36,7 +37,7 @@ impl StorageRegistry {
         let Some(s3) = &self.s3 else {
             return config_err!("an s3:// location needs the [storage.s3] configuration");
         };
-        let store = s3_builder(s3, bucket, std::env::vars())?.build()?;
+        let store = s3_builder(s3, bucket, std::env::vars_os())?.build()?;
         Ok(Arc::new(store))
     }
 }
@@ -91,7 +92,7 @@ fn is_plain_bucket(url: &Url) -> bool {
 fn s3_builder(
     s3: &S3Config,
     bucket: &str,
-    env: impl IntoIterator<Item = (String, String)>,
+    env: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Result<AmazonS3Builder> {
     let mut builder = AmazonS3Builder::new()
         .with_bucket_name(bucket)
@@ -118,8 +119,12 @@ fn s3_builder(
     }
     // Not `AmazonS3Builder::from_env`: it would also take the endpoint and
     // other settings from variables that our configuration does not mention.
+    // A variable that is not Unicode or is set but empty counts as not set.
     for (name, value) in env {
-        if !name.starts_with("AWS_") {
+        let (Some(name), Some(value)) = (name.to_str(), value.to_str()) else {
+            continue;
+        };
+        if value.is_empty() || !name.starts_with("AWS_") {
             continue;
         }
         if let Ok(key) = name.to_ascii_lowercase().parse()
