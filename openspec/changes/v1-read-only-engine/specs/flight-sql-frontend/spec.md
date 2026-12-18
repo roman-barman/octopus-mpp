@@ -32,11 +32,15 @@ The endpoint SHALL execute SQL statements submitted through `CommandStatementQue
 - **THEN** the schema advertised in `FlightInfo` matches the schema of every streamed batch
 
 ### Requirement: Long-running query polling
-The endpoint SHALL implement `PollFlightInfo` so that a client can submit a query, receive a handle immediately, and poll for completion without a long-blocking call.
+The endpoint SHALL implement `PollFlightInfo` so that a client can submit a query, receive a handle immediately, and poll for completion without a long-blocking call. For a query in pipelined mode a poll SHALL return the endpoints as soon as the result can be read, while the query is still running.
 
 #### Scenario: Poll until done
 - **WHEN** a client submits a query that takes a minute and polls every second
 - **THEN** each poll returns progress until the final poll returns the endpoints, and no single call blocks longer than a configured bound
+
+#### Scenario: Poll a pipelined query
+- **WHEN** a client in a pipelined session submits a query with a large result, polls until endpoints are returned, and reads them
+- **THEN** the endpoints are returned before the query has finished, and the client receives the complete result
 
 ### Requirement: Cancellation
 The endpoint SHALL implement `CancelFlightInfo` / `CancelQuery` so a client can cancel a submitted or running query, and SHALL cancel a running query whose results are not polled or fetched within the session idle timeout (the only disconnect signal a stateless Flight handle offers).
