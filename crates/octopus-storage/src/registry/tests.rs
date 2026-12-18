@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use futures::TryStreamExt;
+use object_store::aws::AmazonS3ConfigKey;
 use object_store::client::{
     HttpClient, HttpConnector, HttpError, HttpRequest, HttpResponse, HttpService,
 };
@@ -181,17 +182,26 @@ fn environment_supplies_credentials_only_when_the_configuration_has_none() {
     assert_eq!(built(&s3, &env, id).as_deref(), Some("env-id"));
     // Set but empty, as Compose passes on a variable the host does not have.
     assert_eq!(built(&s3, &[("AWS_ACCESS_KEY_ID", "")], id), None);
+    // `object_store` would take this name too, but it is not a standard one.
+    assert!(built(&s3, &[("AWS_TOKEN", "x")], AmazonS3ConfigKey::Token).is_none());
+}
+
+#[test]
+fn an_environment_credential_with_stray_whitespace_is_an_error_without_the_value() {
+    let mut s3 = s3_config("http://minio:9000");
+    s3.access_key_id = None;
+    let env = [("AWS_SESSION_TOKEN".into(), "env-token\n".into())];
+    let message = s3_builder(&s3, "data", env).unwrap_err().to_string();
+    assert!(message.contains("AWS_SESSION_TOKEN"), "{message}");
+    assert!(!message.contains("env-token"), "{message}");
 }
 
 #[test]
 fn an_environment_variable_that_is_not_unicode_is_skipped() {
     let mut s3 = s3_config("http://minio:9000");
     s3.access_key_id = None;
-    let broken = OsStr::from_bytes(b"\xff").to_owned();
-    let env = [
-        (broken.clone(), "x".into()),
-        ("AWS_ROLE_ARN".into(), broken),
-    ];
+    let bad = OsStr::from_bytes(b"\xff").to_owned();
+    let env = [(bad.clone(), "x".into()), ("AWS_ROLE_ARN".into(), bad)];
     let builder = s3_builder(&s3, "data", env).unwrap();
     assert_eq!(builder.get_config_value(&AmazonS3ConfigKey::RoleArn), None);
 }
