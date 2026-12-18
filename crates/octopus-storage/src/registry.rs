@@ -6,7 +6,7 @@ use std::sync::Arc;
 use datafusion::common::{DataFusionError, Result, config_err};
 use datafusion::execution::object_store::{DefaultObjectStoreRegistry, ObjectStoreRegistry};
 use object_store::ObjectStore;
-use object_store::aws::{AmazonS3Builder, AmazonS3ConfigKey};
+use object_store::aws::AmazonS3Builder;
 use octopus_config::{ExposeSecret, S3Config, StorageConfig};
 use url::Url;
 
@@ -124,14 +124,14 @@ fn s3_builder(
         let (Some(name), Some(value)) = (name.to_str(), value.to_str()) else {
             continue;
         };
-        if value.is_empty() || !name.starts_with("AWS_") {
+        if value.is_empty() || !CREDENTIAL_VARIABLES.contains(&name) {
             continue;
         }
-        if let Ok(key) = name.to_ascii_lowercase().parse()
-            && is_credential(&key)
-        {
-            builder = builder.with_config(key, value);
+        // `object_store` panics on a key id or token that no header can hold.
+        if value.trim() != value || value.contains(char::is_control) {
+            return config_err!("{name} must not contain stray whitespace or control characters");
         }
+        builder = builder.with_config(name.to_ascii_lowercase().parse()?, value);
     }
     Ok(builder)
 }
@@ -154,22 +154,18 @@ fn bucket_endpoint(endpoint: &str, bucket: &str) -> Result<String> {
     })
 }
 
-/// Whether the setting says who we are, rather than where requests go.
-fn is_credential(key: &AmazonS3ConfigKey) -> bool {
-    use AmazonS3ConfigKey as Key;
-    matches!(
-        key,
-        Key::AccessKeyId
-            | Key::SecretAccessKey
-            | Key::Token
-            | Key::WebIdentityTokenFile
-            | Key::RoleArn
-            | Key::RoleSessionName
-            | Key::ContainerCredentialsRelativeUri
-            | Key::ContainerCredentialsFullUri
-            | Key::ContainerAuthorizationTokenFile
-    )
-}
+/// The variables that say who we are, rather than where requests go.
+const CREDENTIAL_VARIABLES: [&str; 9] = [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_WEB_IDENTITY_TOKEN_FILE",
+    "AWS_ROLE_ARN",
+    "AWS_ROLE_SESSION_NAME",
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+];
 
 #[cfg(test)]
 mod tests;
