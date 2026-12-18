@@ -17,6 +17,10 @@ repository = "https://github.com/roman-barman/octopus-mpp"
 # pinned here and upgraded together in a dedicated change. delta-rs belongs to
 # the same set and is absent for now (ADR-0008).
 [workspace.dependencies]
+# Our own crates. The version is there for the `deny` gate, which refuses a
+# dependency without one (`wildcards`); Cargo uses the path.
+octopus-config = { version = "0.1.0", path = "crates/octopus-config" }
+
 # The coupled engine set: the crates we name are pinned exactly (`=`), because
 # Ballista requires one DataFusion major and one Arrow major and `Cargo.lock`
 # must hold a single version of each. Their own dependencies
@@ -57,8 +61,15 @@ serde_path_to_error = "0.1"
 thiserror = "2.0.21"
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
 
-# Tests only: temporary directories for the executor's path checks.
+# The URL type in the signature of DataFusion's `ObjectStoreRegistry`.
+url = "2.5"
+
+# Tests only: temporary directories, and what the async calls of an object
+# store need: a runtime, stream helpers, and async trait methods.
+async-trait = "0.1"
+futures = "0.3"
 tempfile = "3.27"
+tokio = { version = "1.54", features = ["macros", "rt"] }
 
 # Lints every crate inherits with `[lints] workspace = true`. Warnings stay
 # warnings in a local `cargo build`; CI and the documented commands pass
