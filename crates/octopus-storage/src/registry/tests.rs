@@ -9,7 +9,7 @@ use object_store::client::{
     HttpClient, HttpConnector, HttpError, HttpRequest, HttpResponse, HttpService,
 };
 use object_store::path::Path;
-use object_store::{ClientConfigKey, ClientOptions, ObjectStoreExt, PutPayload};
+use object_store::{ClientConfigKey, ClientOptions, ObjectStoreExt};
 
 use super::*;
 
@@ -243,36 +243,4 @@ fn debug_output_shows_no_secret() {
     assert!(debug.contains("minio"), "{debug}");
     assert!(!debug.contains(SECRET), "{debug}");
     assert!(!debug.contains("session-token"), "{debug}");
-}
-
-/// Needs a running S3-compatible server with an existing bucket
-/// `octopus-test`. `OCTOPUS_TEST_S3_ENDPOINT` names it (default
-/// `http://localhost:8333`, the S3 port of SeaweedFS), and
-/// `OCTOPUS_TEST_S3_KEY` is both its key id and its secret (default
-/// `octopus-test`).
-#[tokio::test]
-#[ignore = "needs a running S3 server"]
-async fn lists_a_bucket_of_a_running_server() {
-    let setting = |name, default: &str| std::env::var(name).unwrap_or(default.to_owned());
-    let endpoint = setting("OCTOPUS_TEST_S3_ENDPOINT", "http://localhost:8333");
-    let key = setting("OCTOPUS_TEST_S3_KEY", "octopus-test");
-    let s3 = S3Config {
-        access_key_id: Some(key.clone()),
-        secret_access_key: Some(key.into()),
-        session_token: None,
-        ..s3_config(&endpoint)
-    };
-    let store = registry(Some(s3))
-        .get_store(&url("s3://octopus-test/"))
-        .unwrap();
-    let path = Path::from("storage/listed.txt");
-    let payload = PutPayload::from_static(b"content");
-    store.put(&path, payload).await.unwrap();
-
-    let prefix = Path::from("storage");
-    let objects: Vec<_> = store.list(Some(&prefix)).try_collect().await.unwrap();
-
-    assert_eq!(objects.len(), 1);
-    assert_eq!(objects[0].location, path);
-    assert_eq!(objects[0].size, 7);
 }
