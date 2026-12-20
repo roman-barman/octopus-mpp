@@ -1,5 +1,3 @@
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -28,7 +26,7 @@ fn s3_config(endpoint: &str) -> S3Config {
 }
 
 fn registry(s3: Option<S3Config>) -> StorageRegistry {
-    StorageRegistry::new(&StorageConfig { s3 })
+    StorageRegistry::with_env(&StorageConfig { s3 }, []).unwrap()
 }
 
 fn url(text: &str) -> Url {
@@ -42,7 +40,9 @@ fn error(registry: &StorageRegistry, location: &str) -> String {
 /// The value the builder for bucket `data` ends up with for `key`.
 fn built(s3: &S3Config, env: &[(&str, &str)], key: AmazonS3ConfigKey) -> Option<String> {
     let env = env.iter().map(|(k, v)| (k.into(), v.into()));
-    s3_builder(s3, "data", env).unwrap().get_config_value(&key)
+    let credentials = Credentials::resolve(s3, env).unwrap();
+    let builder = s3_builder(s3, &credentials, "data").unwrap();
+    builder.get_config_value(&key)
 }
 
 /// Stands in for the network: keeps every request and answers with a listing
@@ -84,7 +84,9 @@ async fn reads_a_local_file() {
 #[tokio::test]
 async fn lists_a_bucket_with_path_style_and_the_configured_credentials() {
     let network = OneListing::default();
-    let store = s3_builder(&s3_config("http://minio:9000"), "data", [])
+    let s3 = s3_config("http://minio:9000");
+    let credentials = Credentials::resolve(&s3, []).unwrap();
+    let store = s3_builder(&s3, &credentials, "data")
         .unwrap()
         .with_http_connector(network.clone())
         .build()
@@ -166,44 +168,27 @@ fn an_ip_endpoint_without_path_style_names_the_setting() {
 }
 
 #[test]
-fn environment_supplies_credentials_only_when_the_configuration_has_none() {
-    let env = [
-        ("AWS_ACCESS_KEY_ID", "env-id"),
-        ("AWS_SECRET_ACCESS_KEY", "env-secret"),
-        ("AWS_SESSION_TOKEN", "env-token"),
-    ];
-    let mut s3 = s3_config("http://minio:9000");
-    let id = AmazonS3ConfigKey::AccessKeyId;
-    s3.session_token = None;
-    assert_eq!(built(&s3, &env, id).as_deref(), Some("key-id"));
-    assert_eq!(built(&s3, &env, AmazonS3ConfigKey::Token), None);
-    s3.access_key_id = None;
-    s3.secret_access_key = None;
-    assert_eq!(built(&s3, &env, id).as_deref(), Some("env-id"));
-    // Set but empty, as Compose passes on a variable the host does not have.
-    assert_eq!(built(&s3, &[("AWS_ACCESS_KEY_ID", "")], id), None);
-    // `object_store` would take this name too, but it is not a standard one.
-    assert!(built(&s3, &[("AWS_TOKEN", "x")], AmazonS3ConfigKey::Token).is_none());
+fn credentials_are_checked_when_the_registry_is_created() {
+    let keyless = S3Config {
+        access_key_id: None,
+        secret_access_key: None,
+        session_token: None,
+        ..s3_config("http://minio:9000")
+    };
+    let config = StorageConfig { s3: Some(keyless) };
+    let env = [("AWS_ACCESS_KEY_ID".into(), "env-id".into())];
+    let message = StorageRegistry::with_env(&config, env).unwrap_err();
+    let message = message.to_string();
+    assert!(
+        message.contains("AWS_SECRET_ACCESS_KEY is not set"),
+        "{message}"
+    );
 }
 
 #[test]
-fn an_environment_credential_with_stray_whitespace_is_an_error_without_the_value() {
-    let mut s3 = s3_config("http://minio:9000");
-    s3.access_key_id = None;
-    let env = [("AWS_SESSION_TOKEN".into(), "env-token\n".into())];
-    let message = s3_builder(&s3, "data", env).unwrap_err().to_string();
-    assert!(message.contains("AWS_SESSION_TOKEN"), "{message}");
-    assert!(!message.contains("env-token"), "{message}");
-}
-
-#[test]
-fn an_environment_variable_that_is_not_unicode_is_skipped() {
-    let mut s3 = s3_config("http://minio:9000");
-    s3.access_key_id = None;
-    let bad = OsStr::from_bytes(b"\xff").to_owned();
-    let env = [(bad.clone(), "x".into()), ("AWS_ROLE_ARN".into(), bad)];
-    let builder = s3_builder(&s3, "data", env).unwrap();
-    assert_eq!(builder.get_config_value(&AmazonS3ConfigKey::RoleArn), None);
+fn without_s3_configuration_the_environment_is_not_looked_at() {
+    let env = [("AWS_ACCESS_KEY_ID".into(), " incomplete".into())];
+    assert!(StorageRegistry::with_env(&StorageConfig { s3: None }, env).is_ok());
 }
 
 #[test]
@@ -216,23 +201,29 @@ fn plain_http_is_allowed_only_by_the_setting() {
 }
 
 #[test]
-fn environment_cannot_change_where_requests_go() {
+fn environment_supplies_the_keys_but_not_where_requests_go() {
     let env = [
+        ("AWS_ACCESS_KEY_ID", "env-id"),
+        ("AWS_SECRET_ACCESS_KEY", "env-secret"),
         ("AWS_ENDPOINT_URL", "http://evil"),
         ("AWS_ENDPOINT_URL_S3", "http://evil"),
         ("AWS_REGION", "evil-1"),
     ];
-    let s3 = S3Config {
-        endpoint: None,
-        access_key_id: None,
-        secret_access_key: None,
-        session_token: None,
-        ..s3_config("")
-    };
-    assert_eq!(built(&s3, &env, AmazonS3ConfigKey::Endpoint), None);
-    assert_eq!(built(&s3, &env, AmazonS3ConfigKey::S3Endpoint), None);
-    let region = built(&s3, &env, AmazonS3ConfigKey::Region);
-    assert_eq!(region.as_deref(), Some("us-east-1"));
+    for endpoint in [Some("http://minio:9000".to_owned()), None] {
+        let s3 = S3Config {
+            endpoint: endpoint.clone(),
+            access_key_id: None,
+            secret_access_key: None,
+            session_token: None,
+            ..s3_config("")
+        };
+        let id = built(&s3, &env, AmazonS3ConfigKey::AccessKeyId);
+        assert_eq!(id.as_deref(), Some("env-id"));
+        assert_eq!(built(&s3, &env, AmazonS3ConfigKey::Endpoint), endpoint);
+        assert_eq!(built(&s3, &env, AmazonS3ConfigKey::S3Endpoint), None);
+        let region = built(&s3, &env, AmazonS3ConfigKey::Region);
+        assert_eq!(region.as_deref(), Some("us-east-1"));
+    }
 }
 
 #[test]
