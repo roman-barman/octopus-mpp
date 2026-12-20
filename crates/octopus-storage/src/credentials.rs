@@ -41,6 +41,10 @@ const SOURCES: [Source; 4] = [
     },
 ];
 
+/// The variables whose value `object_store` puts into a header of every
+/// signed request. It panics on a character that a header cannot hold.
+const IN_HEADER: [&str; 2] = ["AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN"];
+
 /// The credential source of a process, chosen once at its start.
 ///
 /// It holds the builder settings of that one source and of no other, so that
@@ -134,9 +138,13 @@ fn credential_variables(
         if value.is_empty() {
             continue;
         }
-        // `object_store` panics on a key id or token that no header can hold.
+        // None of the variables has a use for these; they are a slip.
         if value.trim() != value || value.contains(char::is_control) {
             return config_err!("{name} must not contain stray whitespace or control characters");
+        }
+        // Not for every variable: the path of a token file may hold any text.
+        if IN_HEADER.contains(name) && !value.is_ascii() {
+            return config_err!("{name} must contain only printable ASCII characters");
         }
         found.insert(*name, value.to_owned());
     }

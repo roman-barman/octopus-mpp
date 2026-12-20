@@ -122,3 +122,32 @@ fn a_user_or_password_in_the_endpoint_is_rejected_without_echoing_it() {
         }
     }
 }
+
+#[test]
+fn a_character_that_no_request_header_can_hold_is_rejected_without_the_value() {
+    let keys = "access_key_id = \"a\"\nsecret_access_key = \"s\"";
+    for bad in ["sk\u{e9}y", "sk\\ny", "sk\\u007fy", "sk\u{2013}y"] {
+        for (key, text) in [
+            ("region", format!("region = \"{bad}\"")),
+            (
+                "access_key_id",
+                format!("access_key_id = \"{bad}\"\nsecret_access_key = \"s\""),
+            ),
+            (
+                "session_token",
+                format!("{keys}\nsession_token = \"{bad}\""),
+            ),
+        ] {
+            let message = storage(&format!("[s3]\n{text}"))
+                .validate()
+                .unwrap_err()
+                .to_string();
+            assert!(
+                message.contains(&format!("`storage.s3.{key}`")),
+                "{message}"
+            );
+            assert!(message.contains("printable ASCII"), "{message}");
+            assert!(!message.contains("sk"), "{message}");
+        }
+    }
+}
