@@ -29,7 +29,7 @@ pub struct StorageRegistry {
 impl StorageRegistry {
     /// Creates the registry of a process and chooses its credential source
     /// from the configuration and the `AWS_*` variables (design D5). A
-    /// process calls this once, before it opens a port, so that
+    /// process calls this once, before it opens a port, so that missing or
     /// incomplete credentials stop the process and not a query. It contacts
     /// no store: a wrong endpoint or credential shows at the first request.
     pub fn new(config: &StorageConfig) -> Result<Self> {

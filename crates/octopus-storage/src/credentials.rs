@@ -45,7 +45,8 @@ const SOURCES: [Source; 4] = [
 ///
 /// It holds the builder settings of that one source and of no other, so that
 /// `object_store` has nothing else to fall back to. Without any setting
-/// `object_store` asks the instance metadata service.
+/// `object_store` asks the instance metadata service; [`Credentials::resolve`]
+/// allows that only against AWS itself.
 #[derive(Debug)]
 pub(crate) struct Credentials {
     settings: Vec<(AmazonS3ConfigKey, SecretString)>,
@@ -53,7 +54,8 @@ pub(crate) struct Credentials {
 
 impl Credentials {
     /// Chooses the source: the keys of `s3`, then the variables of `env`,
-    /// then the instance metadata service. Fails when a source is incomplete.
+    /// then the instance metadata service. Fails when a source is incomplete
+    /// or when a custom endpoint has none.
     pub(crate) fn resolve(
         s3: &S3Config,
         env: impl IntoIterator<Item = (OsString, OsString)>,
@@ -75,6 +77,14 @@ impl Credentials {
             if source.required.iter().any(|name| env.contains_key(name)) {
                 return Self::from_source(source, &env);
             }
+        }
+        if s3.endpoint.is_some() {
+            let sets = SOURCES.map(|source| source.required.join(" and "));
+            return config_err!(
+                "the storage credentials are missing, and storage.s3.endpoint needs them: set \
+                 storage.s3.access_key_id and storage.s3.secret_access_key, or the variables {}",
+                sets.join(", or ")
+            );
         }
         Ok(Self { settings: vec![] })
     }
