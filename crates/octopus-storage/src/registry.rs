@@ -7,8 +7,10 @@ use datafusion::common::{DataFusionError, Result, config_err};
 use datafusion::execution::object_store::{DefaultObjectStoreRegistry, ObjectStoreRegistry};
 use object_store::ObjectStore;
 use object_store::aws::AmazonS3Builder;
-use octopus_config::{ExposeSecret, S3Config, StorageConfig};
+use octopus_config::{S3Config, StorageConfig};
 use url::Url;
+
+use crate::credentials::Credentials;
 
 /// DataFusion's object store registry, filled from the process configuration.
 ///
@@ -18,26 +20,42 @@ use url::Url;
 /// all buckets share the endpoint and credentials of `[storage.s3]`.
 #[derive(Debug)]
 pub struct StorageRegistry {
-    s3: Option<S3Config>,
+    /// `[storage.s3]` and the credential source chosen for it.
+    s3: Option<(S3Config, Credentials)>,
     /// The stores built so far. It starts with the one for `file://`.
     stores: DefaultObjectStoreRegistry,
 }
 
 impl StorageRegistry {
-    /// Creates the registry of a process. It contacts no store: a wrong
-    /// endpoint or credential shows at the first request.
-    pub fn new(config: &StorageConfig) -> Self {
-        Self {
-            s3: config.s3.clone(),
+    /// Creates the registry of a process and chooses its credential source
+    /// from the configuration and the `AWS_*` variables (design D5). A
+    /// process calls this once, before it opens a port, so that
+    /// incomplete credentials stop the process and not a query. It contacts
+    /// no store: a wrong endpoint or credential shows at the first request.
+    pub fn new(config: &StorageConfig) -> Result<Self> {
+        Self::with_env(config, std::env::vars_os())
+    }
+
+    /// [`Self::new`] with the process environment as a parameter.
+    fn with_env(
+        config: &StorageConfig,
+        env: impl IntoIterator<Item = (OsString, OsString)>,
+    ) -> Result<Self> {
+        let s3 = match &config.s3 {
+            Some(s3) => Some((s3.clone(), Credentials::resolve(s3, env)?)),
+            None => None,
+        };
+        Ok(Self {
+            s3,
             stores: DefaultObjectStoreRegistry::new(),
-        }
+        })
     }
 
     fn build_s3(&self, bucket: &str) -> Result<Arc<dyn ObjectStore>> {
-        let Some(s3) = &self.s3 else {
+        let Some((s3, credentials)) = &self.s3 else {
             return config_err!("an s3:// location needs the [storage.s3] configuration");
         };
-        let store = s3_builder(s3, bucket, std::env::vars_os())?.build()?;
+        let store = s3_builder(s3, credentials, bucket)?.build()?;
         Ok(Arc::new(store))
     }
 }
@@ -87,13 +105,10 @@ fn is_plain_bucket(url: &Url) -> bool {
         && url.port().is_none()
 }
 
-/// Describes the store of one bucket. `env` is the process environment, used
-/// only for credentials and only when the configuration has none.
-fn s3_builder(
-    s3: &S3Config,
-    bucket: &str,
-    env: impl IntoIterator<Item = (OsString, OsString)>,
-) -> Result<AmazonS3Builder> {
+/// Describes the store of one bucket.
+fn s3_builder(s3: &S3Config, credentials: &Credentials, bucket: &str) -> Result<AmazonS3Builder> {
+    // Not `AmazonS3Builder::from_env`: it would also take the endpoint and
+    // other settings from variables that our configuration does not mention.
     let mut builder = AmazonS3Builder::new()
         .with_bucket_name(bucket)
         .with_region(&s3.region)
@@ -106,34 +121,7 @@ fn s3_builder(
             bucket_endpoint(endpoint, bucket)?
         });
     }
-    // Validation lets a secret or a token through only next to a key id.
-    if let Some(id) = &s3.access_key_id {
-        builder = builder.with_access_key_id(id);
-        if let Some(secret) = &s3.secret_access_key {
-            builder = builder.with_secret_access_key(secret.expose_secret());
-        }
-        if let Some(token) = &s3.session_token {
-            builder = builder.with_token(token.expose_secret());
-        }
-        return Ok(builder);
-    }
-    // Not `AmazonS3Builder::from_env`: it would also take the endpoint and
-    // other settings from variables that our configuration does not mention.
-    // A variable that is not Unicode or is set but empty counts as not set.
-    for (name, value) in env {
-        let (Some(name), Some(value)) = (name.to_str(), value.to_str()) else {
-            continue;
-        };
-        if value.is_empty() || !CREDENTIAL_VARIABLES.contains(&name) {
-            continue;
-        }
-        // `object_store` panics on a key id or token that no header can hold.
-        if value.trim() != value || value.contains(char::is_control) {
-            return config_err!("{name} must not contain stray whitespace or control characters");
-        }
-        builder = builder.with_config(name.to_ascii_lowercase().parse()?, value);
-    }
-    Ok(builder)
+    Ok(credentials.apply(builder))
 }
 
 /// Puts the bucket in front of the endpoint's host, as `bucket.endpoint`.
@@ -153,19 +141,6 @@ fn bucket_endpoint(endpoint: &str, bucket: &str) -> Result<String> {
         ))
     })
 }
-
-/// The variables that say who we are, rather than where requests go.
-const CREDENTIAL_VARIABLES: [&str; 9] = [
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN",
-    "AWS_WEB_IDENTITY_TOKEN_FILE",
-    "AWS_ROLE_ARN",
-    "AWS_ROLE_SESSION_NAME",
-    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
-    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
-    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
-];
 
 #[cfg(test)]
 mod tests;

@@ -32,6 +32,7 @@ async fn lists_a_bucket_of_a_running_server() {
         allow_http: true,
     };
     let store = StorageRegistry::new(&StorageConfig { s3: Some(s3) })
+        .unwrap()
         .get_store(&Url::parse("s3://octopus-test/").unwrap())
         .unwrap();
     // A prefix no other run uses, so that neither a parallel run nor the

@@ -8,6 +8,7 @@
 //! added with task 9.1 of the `v1-read-only-engine` change, when delta-rs
 //! returns to the workspace.
 
+mod credentials;
 mod registry;
 
 pub use registry::StorageRegistry;
