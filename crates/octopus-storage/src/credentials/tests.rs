@@ -124,6 +124,31 @@ fn an_incomplete_source_names_the_missing_variable() {
 }
 
 #[test]
+fn a_custom_endpoint_without_credentials_is_refused() {
+    let not_unicode = OsStr::from_bytes(b"\xff").to_owned();
+    let envs = [
+        vec![],
+        os_env(&[("AWS_ACCESS_KEY_ID", ""), ("AWS_SECRET_ACCESS_KEY", "")]),
+        os_env(&[("AWS_SESSION_TOKEN", "env-token")]),
+        vec![("AWS_ACCESS_KEY_ID".into(), not_unicode)],
+    ];
+    for env in envs {
+        let message = refused(&s3(ENDPOINT), env);
+        assert!(message.contains("credentials are missing"), "{message}");
+        for name in [
+            "storage.s3.access_key_id",
+            "storage.s3.secret_access_key",
+            "AWS_ACCESS_KEY_ID",
+            "AWS_WEB_IDENTITY_TOKEN_FILE",
+            "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+            "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        ] {
+            assert!(message.contains(name), "{message}");
+        }
+    }
+}
+
+#[test]
 fn aws_without_credentials_is_left_to_the_instance_metadata_service() {
     assert!(resolved(&s3(None), &[]).is_empty());
 }
