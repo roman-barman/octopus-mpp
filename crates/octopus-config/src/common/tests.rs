@@ -98,3 +98,27 @@ fn a_minio_setup_is_valid() {
                 access_key_id = \"a\"\nsecret_access_key = \"s\"";
     assert!(storage(text).validate().is_ok());
 }
+
+#[test]
+fn a_user_or_password_in_the_endpoint_is_rejected_without_echoing_it() {
+    let endpoints = [
+        "https://ann:hunter2@s3.local",
+        "https://ann@s3.local",
+        "https://:hunter2@s3.local",
+        // Without a scheme, and with a slash that ends the host for a URL
+        // parser: still a password that somebody typed.
+        "ann:hunter2@s3.local",
+        "https://ann:hunter2/x@s3.local",
+    ];
+    for endpoint in endpoints {
+        let message = storage(&format!("[s3]\nendpoint = \"{endpoint}\""))
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("key `storage.s3.endpoint`"), "{message}");
+        assert!(message.contains("user or password"), "{message}");
+        for part in ["ann", "hunter2", "s3.local"] {
+            assert!(!message.contains(part), "{endpoint}: {message}");
+        }
+    }
+}

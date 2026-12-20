@@ -15,22 +15,31 @@ use crate::{ConfigError, ExposeSecret, SecretString};
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StorageConfig {
-    /// `[storage.s3]`: an S3-compatible store such as MinIO. Without it only
-    /// `file://` locations can be read.
+    /// `[storage.s3]`: an S3-compatible store such as SeaweedFS. Without it
+    /// only `file://` locations can be read.
     pub s3: Option<S3Config>,
 }
 
 /// `[storage.s3]`: one S3-compatible endpoint and its credentials.
+///
+/// The credentials of this section win. Without them the standard `AWS_*`
+/// credential variables of the process are used, the first of these that is
+/// set: static keys, web identity, container credentials. Last comes the
+/// instance metadata service, only against AWS itself, never with an
+/// `endpoint`. No other `AWS_*` variable is read, so the environment cannot
+/// change the endpoint or the region (design D5).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct S3Config {
-    /// The endpoint URL, e.g. `http://minio:9000`; `None` means AWS itself.
+    /// The endpoint URL, e.g. `http://seaweedfs:8333`; `None` means AWS
+    /// itself. It is not treated as a secret, so it must not contain a user
+    /// or password.
     pub endpoint: Option<String>,
-    /// The region the endpoint expects; MinIO accepts any.
+    /// The region the endpoint expects.
     #[serde(default = "default_region")]
     pub region: String,
-    /// The access key id; `None` leaves credentials to the environment of
-    /// the object store client.
+    /// The access key id, set together with `secret_access_key`; `None`
+    /// leaves the credentials to the environment, as described above.
     pub access_key_id: Option<String>,
     /// The secret access key, best given through
     /// `OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY` rather than the file.
@@ -38,7 +47,7 @@ pub struct S3Config {
     /// A session token for temporary credentials.
     pub session_token: Option<SecretString>,
     /// Address buckets as `endpoint/bucket` instead of `bucket.endpoint`;
-    /// MinIO needs `true`.
+    /// a self-hosted server such as SeaweedFS usually needs `true`.
     #[serde(default)]
     pub path_style: bool,
     /// Allow a plain `http://` endpoint.
@@ -96,14 +105,25 @@ pub(crate) const SHARED_KEYS: &[EnvKey] = &[
 
 impl StorageConfig {
     /// Rejects what would only fail at the first scan: an empty or
-    /// scheme-less endpoint, an empty region or credential, half a pair of static credentials, a session token without
-    /// them, and a plain `http://` endpoint without `allow_http`.
+    /// scheme-less endpoint, an empty region or credential, half a pair of
+    /// static credentials, a session token without them, and a plain
+    /// `http://` endpoint without `allow_http`. Also rejects a user or
+    /// password in the endpoint, which `Debug` output would show.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let Some(s3) = &self.s3 else {
             return Ok(());
         };
         if let Some(endpoint) = &s3.endpoint {
             non_empty("storage.s3.endpoint", endpoint)?;
+            // Any `@`, not only one where a URL parser sees a user: no real
+            // endpoint has one, and a password with a `/` in it would hide
+            // its `@` from the parser.
+            if endpoint.contains('@') {
+                let message = "must not contain a user or password (no `@`); credentials \
+                               belong in storage.s3.access_key_id and \
+                               storage.s3.secret_access_key";
+                return Err(invalid(&["storage.s3.endpoint"], message));
+            }
             let scheme = |prefix: &str| {
                 let start = endpoint.get(..prefix.len());
                 start.is_some_and(|start| start.eq_ignore_ascii_case(prefix))
