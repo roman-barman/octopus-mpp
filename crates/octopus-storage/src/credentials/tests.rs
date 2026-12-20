@@ -183,3 +183,25 @@ fn debug_output_shows_no_credential() {
     let debug = format!("{credentials:?}");
     assert!(!debug.contains("env-"), "{debug}");
 }
+
+#[test]
+fn a_non_ascii_key_id_or_session_token_is_refused_without_the_value() {
+    for name in ["AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN"] {
+        let mut env = os_env(&STATIC);
+        env.retain(|(known, _)| known != name);
+        env.push((name.into(), "env-k\u{e9}y".into()));
+        let message = refused(&s3(None), env);
+        assert!(message.contains(name), "{message}");
+        assert!(message.contains("printable ASCII"), "{message}");
+        assert!(!message.contains("env-"), "{message}");
+    }
+}
+
+#[test]
+fn a_non_ascii_token_file_path_is_accepted() {
+    let env = [
+        ("AWS_WEB_IDENTITY_TOKEN_FILE", "/cl\u{e9}"),
+        WEB_IDENTITY[1],
+    ];
+    assert_eq!(resolved(&s3(None), &env), settings(&env));
+}

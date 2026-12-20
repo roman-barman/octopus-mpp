@@ -108,7 +108,8 @@ impl StorageConfig {
     /// scheme-less endpoint, an empty region or credential, half a pair of
     /// static credentials, a session token without them, and a plain
     /// `http://` endpoint without `allow_http`. Also rejects a user or
-    /// password in the endpoint, which `Debug` output would show.
+    /// password in the endpoint, which `Debug` output would show, and a
+    /// region, key id, or session token that no request header can hold.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let Some(s3) = &self.s3 else {
             return Ok(());
@@ -139,18 +140,16 @@ impl StorageConfig {
                 ));
             }
         }
-        non_empty("storage.s3.region", &s3.region)?;
+        in_header("storage.s3.region", &s3.region)?;
         if let Some(id) = &s3.access_key_id {
-            non_empty("storage.s3.access_key_id", id)?;
+            in_header("storage.s3.access_key_id", id)?;
         }
-        let secrets = [
-            ("storage.s3.secret_access_key", &s3.secret_access_key),
-            ("storage.s3.session_token", &s3.session_token),
-        ];
-        for (key, secret) in secrets {
-            if let Some(secret) = secret {
-                non_empty(key, secret.expose_secret())?;
-            }
+        if let Some(token) = &s3.session_token {
+            in_header("storage.s3.session_token", token.expose_secret())?;
+        }
+        // Only signs the request and is never sent, so any character works.
+        if let Some(secret) = &s3.secret_access_key {
+            non_empty("storage.s3.secret_access_key", secret.expose_secret())?;
         }
         let keys = ["storage.s3.access_key_id", "storage.s3.secret_access_key"];
         if s3.access_key_id.is_some() != s3.secret_access_key.is_some() {
@@ -180,6 +179,17 @@ impl LoggingConfig {
 pub(crate) fn non_empty(key: &str, value: &str) -> Result<(), ConfigError> {
     if value.is_empty() || value.trim() != value {
         let message = "must not be empty or start or end with whitespace";
+        return Err(invalid(&[key], message));
+    }
+    Ok(())
+}
+
+/// Like [`non_empty`], for a value that `object_store` puts into a header of
+/// every signed request: it panics on a character a header cannot hold.
+fn in_header(key: &str, value: &str) -> Result<(), ConfigError> {
+    non_empty(key, value)?;
+    if !value.bytes().all(|byte| matches!(byte, b' '..=b'~')) {
+        let message = "must contain only printable ASCII characters";
         return Err(invalid(&[key], message));
     }
     Ok(())
