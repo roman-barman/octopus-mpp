@@ -10,9 +10,10 @@ use crate::{ConfigError, ExposeSecret, SecretString};
 #[serde(default, deny_unknown_fields)]
 pub struct AuthConfig {
     /// A session not used for this long expires, and its token with it.
+    /// Default: `3600`.
     pub idle_timeout_secs: u64,
     /// `[[auth.users]]`: the users; in the environment, a TOML array of
-    /// inline tables in `OCTOPUS_AUTH_USERS`.
+    /// inline tables in `OCTOPUS_AUTH_USERS`. Default: `[]`.
     pub users: Vec<UserConfig>,
 }
 
@@ -29,14 +30,15 @@ impl Default for AuthConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserConfig {
-    /// The login name.
+    /// The login name, unique among the users. Required.
     pub name: String,
     /// The Argon2id hash of the password (`$argon2id$...`); a plain-text
     /// password is refused (`access-control` spec). Only the prefix is
     /// checked here; `octopus-auth` parses the whole hash when the
-    /// scheduler starts.
+    /// scheduler starts. Required.
     pub password_hash: SecretString,
-    /// What the user may do.
+    /// `admin` may run DDL and use the monitoring API, `reader` may only
+    /// read. Required.
     pub role: Role,
 }
 

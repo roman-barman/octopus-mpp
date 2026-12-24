@@ -40,11 +40,11 @@ pub struct ExecutorConfig {
 pub struct ClusterConfig {
     /// The scheduler's cluster port, e.g. `http://scheduler:50050`. Required.
     pub scheduler_url: String,
-    /// The address to listen on.
+    /// The address to listen on. Default: `"0.0.0.0"`.
     #[serde(default = "default_bind_host")]
     pub bind_host: String,
     /// The port that serves shuffle and result data (Arrow Flight) to the
-    /// cluster; never published outside it.
+    /// cluster; never published outside it. Default: `50051`.
     #[serde(default = "default_bind_port")]
     pub bind_port: u16,
 }
@@ -61,12 +61,12 @@ fn default_bind_port() -> u16 {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResourcesConfig {
-    /// Task slots; `None` means one per CPU.
+    /// Task slots; without it, one per CPU.
     pub vcores: Option<u32>,
     /// The memory pool as a fraction of the machine's memory, above 0 and at
     /// most 1. Set this or `memory_pool_size`; with neither, 0.7.
     pub memory_pool_fraction: Option<f64>,
-    /// The memory pool in bytes.
+    /// The memory pool in bytes. Set this or `memory_pool_fraction`.
     pub memory_pool_size: Option<u64>,
 }
 
@@ -74,19 +74,20 @@ pub struct ResourcesConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataConfig {
-    /// Shuffle and result files, swept by the TTL below.
+    /// The directory of shuffle and result files, swept after
+    /// `job_data_ttl_secs`. Required.
     pub work_dir: PathBuf,
-    /// Spill files of sort and aggregation, in `spill_dir/<executor id>/`;
-    /// that subdirectory is emptied at start-up. Must not overlap
-    /// `work_dir`.
+    /// The directory of spill files of sort and aggregation, which go to
+    /// `spill_dir/<executor id>/`; that subdirectory is emptied at
+    /// start-up. Must not overlap `work_dir`. Required.
     pub spill_dir: PathBuf,
     /// Job data older than this is removed from `work_dir`; must exceed the
     /// scheduler's `cluster.result_retention_secs`, which the executor
-    /// cannot check.
+    /// cannot check. Default: `86400`.
     #[serde(default = "default_job_data_ttl")]
     pub job_data_ttl_secs: u64,
     /// How often the sweep runs; data may outlive the TTL by up to one
-    /// interval.
+    /// interval. Default: `3600`.
     #[serde(default = "default_cleanup_interval")]
     pub job_data_cleanup_interval_secs: u64,
 }

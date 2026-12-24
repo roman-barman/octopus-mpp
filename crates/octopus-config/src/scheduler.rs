@@ -45,12 +45,14 @@ pub struct SchedulerConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClusterConfig {
-    /// The address to listen on.
+    /// The address to listen on. Default: `"0.0.0.0"`.
     pub bind_host: String,
     /// The executor-facing port; never published outside the cluster. As
-    /// for every port, 0 lets the operating system pick one (for tests).
+    /// for every port of the scheduler, 0 lets the operating system pick
+    /// one (for tests). Default: `50050`.
     pub bind_port: u16,
     /// How long the results of a finished query stay retrievable (D7).
+    /// Default: `1800`.
     pub result_retention_secs: u64,
 }
 
@@ -68,9 +70,9 @@ impl Default for ClusterConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FlightSqlConfig {
-    /// The address to listen on.
+    /// The address to listen on. Default: `"0.0.0.0"`.
     pub bind_host: String,
-    /// The Flight SQL port.
+    /// The Flight SQL port. Default: `50060`.
     pub bind_port: u16,
 }
 
@@ -87,17 +89,20 @@ impl Default for FlightSqlConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HttpConfig {
-    /// The address to listen on.
+    /// The address to listen on. Default: `"0.0.0.0"`.
     pub bind_host: String,
     /// The HTTP port: `/v1/*`, `/api/*`, `/metrics`, probes.
+    /// Default: `8080`.
     pub bind_port: u16,
     /// A statement whose results are not fetched for this long is
     /// cancelled; must be below `cluster.result_retention_secs`.
+    /// Default: `600`.
     pub statement_idle_timeout_secs: u64,
     /// The longest one page fetch from the executors may take.
+    /// Default: `30`.
     pub page_fetch_timeout_secs: u64,
     /// Rows per result page, at most 1 000 000: the gateway holds one
-    /// page per statement in memory (D7).
+    /// page per statement in memory (D7). Default: `10000`.
     pub page_rows: u64,
 }
 
@@ -117,7 +122,7 @@ impl Default for HttpConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogConfig {
-    /// The SQLite file of the catalog.
+    /// The SQLite file of the catalog. Required.
     pub path: PathBuf,
 }
 
@@ -125,9 +130,10 @@ pub struct CatalogConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HistoryConfig {
-    /// The directory of Ballista's event log.
+    /// The directory of Ballista's event log. Required.
     pub event_log_dir: PathBuf,
-    /// Records older than this are deleted; 30 days by default.
+    /// Records older than this are deleted; the default is 30 days.
+    /// Default: `2592000`.
     #[serde(default = "default_history_retention")]
     pub retention_secs: u64,
 }
