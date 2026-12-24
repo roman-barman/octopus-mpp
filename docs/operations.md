@@ -16,8 +16,9 @@ as they are, without quotes; every other value is written as in TOML. The
 users are one variable, `OCTOPUS_AUTH_USERS`, with an array of inline tables.
 
 A process refuses to start on an unknown key, an unknown `OCTOPUS_*` variable,
-a missing required key, or a value that breaks a rule below, and the error
-names the key or the variable. All durations are whole seconds.
+a missing required key, or an invalid value, and the error names the key or
+the variable. The three ports of the scheduler must differ. All durations are
+whole seconds.
 
 Give secrets through the environment rather than the file. They are redacted
 when the configuration is logged.
@@ -65,20 +66,26 @@ The result of a query stays in files on the executors. Over HTTP they are
 removed as soon as the last page is read; otherwise three settings limit how
 long they stay, and the software checks only the first of these rules:
 
-1. `http.statement_idle_timeout_secs` (scheduler, default 600) must be less
-   than `cluster.result_retention_secs`. The scheduler does not start
-   otherwise.
+1. `http.statement_idle_timeout_secs` (scheduler, default 600) is how long an
+   HTTP client may pause between two pages. It must be less than
+   `cluster.result_retention_secs`; the scheduler does not start otherwise.
 2. `cluster.result_retention_secs` (scheduler, default 1800) is the upper
    bound for a finished query, however actively the client reads.
 3. `data.job_data_ttl_secs` (executor, default 86400) **must exceed** the
-   scheduler's `cluster.result_retention_secs`. An executor cannot see the
-   scheduler's configuration, so nothing checks this. With a smaller value the
-   executor may delete results that clients are still entitled to read. The
+   scheduler's `cluster.result_retention_secs` **plus the running time of the
+   longest query**. The executor counts from its own last write to the job's
+   files, and other executors may work on the query long after that. It cannot
+   see the scheduler's configuration, so nothing checks this. With a smaller
+   value it may delete files that a running query or a client still needs. The
    scheduler itself keeps the files for two `http.page_fetch_timeout_secs`
    longer than the retention, so leave room for that too.
 
 What a client sees:
 
+- **An HTTP client that pauses too long loses its result.** After
+  `http.statement_idle_timeout_secs` without a request the statement is dropped
+  and its files are removed, well before the retention ends. Raise this timeout
+  for clients that pause.
 - **A client slower than the retention loses the rest of its result.** Over
   HTTP, a page that was not served before the retention ended answers 410 Gone
   with a message about the retention; only a retry of the current page still
@@ -126,7 +133,7 @@ rewrites them.
 |---|---|---|
 | `bind_host` | `"0.0.0.0"` | The address to listen on. |
 | `bind_port` | `8080` | The HTTP port: `/v1/*`, `/api/*`, `/metrics`, probes. |
-| `statement_idle_timeout_secs` | `600` | A statement whose results are not fetched for this long is cancelled; must be below `cluster.result_retention_secs`. |
+| `statement_idle_timeout_secs` | `600` | A statement whose results are not fetched for this long is cancelled or, when finished, dropped with its results; must be below `cluster.result_retention_secs`. |
 | `page_fetch_timeout_secs` | `30` | The longest one page fetch from the executors may take. |
 | `page_rows` | `10000` | Rows per result page, at most 1 000 000: the gateway holds one page per statement in memory (D7). |
 
@@ -209,7 +216,7 @@ Generated like the scheduler's.
 
 | Key | Default | Description |
 |---|---|---|
-| `id` | not set | A stable identifier shown in the monitoring API, logs, and metrics (`observability` spec); without it Ballista generates one per start. |
+| `id` | not set | A stable identifier shown in the monitoring API, logs, and metrics (`observability` spec); without it Ballista generates one per start. Letters, digits, `-`, and `_` only, because it names a directory. |
 
 #### `[cluster]`
 
@@ -237,9 +244,9 @@ Generated like the scheduler's.
 
 | Key | Default | Description |
 |---|---|---|
-| `work_dir` | required | The directory of shuffle and result files, swept after `job_data_ttl_secs`. |
+| `work_dir` | required | The directory of shuffle and result files. It must belong to this executor alone and hold nothing else: every directory in it is deleted at shutdown, and earlier once unchanged for `job_data_ttl_secs`. |
 | `spill_dir` | required | The directory of spill files of sort and aggregation, which go to `spill_dir/<executor id>/`; that subdirectory is emptied at start-up. Must not overlap `work_dir`. |
-| `job_data_ttl_secs` | `86400` | Job data older than this is removed from `work_dir`; must exceed the scheduler's `cluster.result_retention_secs`, which the executor cannot check. |
+| `job_data_ttl_secs` | `86400` | A job's data is removed from `work_dir` when this executor has not written to it for this long, even while the query still runs elsewhere. Must exceed the longest query plus the scheduler's `cluster.result_retention_secs`, which the executor cannot check. |
 | `job_data_cleanup_interval_secs` | `3600` | How often the sweep runs; data may outlive the TTL by up to one interval. |
 
 #### `[storage.s3]`

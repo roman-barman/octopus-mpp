@@ -34,8 +34,10 @@ so.
 
 ## Consequences
 
-- A wrong or missing setting shows when the process starts, not in the first
-  query. A wrong but well-formed key still shows only at the first request.
+- An invalid setting, or missing credentials for a configured store, shows when
+  the process starts, not in the first query. What only the store can tell, a
+  wrong endpoint or key, still shows at the first request, and so does an
+  `s3://` table without a `[storage.s3]` section.
 - The same `[storage.s3]` must reach the scheduler and every executor; nothing
   compares them.
 - All tables of a cluster share one endpoint and one set of credentials.
