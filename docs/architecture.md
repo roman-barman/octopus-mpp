@@ -109,4 +109,5 @@ matches the code.
 |---|---|
 | [0001](adr/0001-ballista-as-dependency.md) | Ballista as a dependency |
 | [0002](adr/0002-workspace-layout.md) | Workspace layout |
+| [0003](adr/0003-config-and-storage.md) | Configuration and storage |
 | [0008](adr/0008-engine-set-56.md) | Engine set 56, without delta-rs for now |
