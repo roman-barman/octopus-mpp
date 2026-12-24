@@ -13,4 +13,7 @@ else in the workspace.
 The doc comments of the structs are the source of the configuration
 reference: every key says what it does and ends with "Required." or
 "Default: `<TOML value>`.", unless it is optional. `tests/reference.rs` checks
-that, and that the stated defaults are the real ones.
+that, and that the stated defaults are the real ones. It also generates the
+tables of [`docs/operations.md`](../../docs/operations.md) and fails when they
+are out of date; `UPDATE_DOCS=1 cargo test -p octopus-config --test reference`
+rewrites them.

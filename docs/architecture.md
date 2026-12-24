@@ -71,7 +71,8 @@ client-facing ports are published outside the cluster network.
 | scheduler | `cluster.bind_port` | 50050 | Ballista gRPC (executor API) | executors only |
 | scheduler | `flight_sql.bind_port` | 50060 | Arrow Flight SQL (gRPC) | clients |
 | scheduler | `http.bind_port` | 8080 | HTTP: `/v1/*`, `/api/*`, `/ui`, `/metrics`, probes | clients, operators |
-| executor | Ballista executor ports (`bind_*`) | Ballista defaults | Ballista gRPC and Flight (shuffle) | scheduler and other executors |
+| executor | `cluster.bind_port` | 50051 | Arrow Flight (shuffle and result data) | scheduler and other executors |
+| executor | Ballista's `grpc_port`, no key yet | 50052 | Ballista gRPC (tasks) | scheduler |
 | executor | `cluster.bind_health_port` | 50053 | HTTP: `/healthz`, `/readyz` | orchestrator |
 
 Ballista mounts its Flight SQL service on the cluster port; octopus-mpp serves
@@ -81,9 +82,9 @@ there yet. Whether both can be built from public Ballista items is checked in
 task 6.4; if not, they become upstream items D12-a and D12-f. Until task group
 6 lands, the `--standalone` mode and the development Compose override
 (`compose.dev.yml`) use Ballista's built-in, unauthenticated Flight SQL on the
-cluster port, and the override publishes that port on localhost. The exact executor
-keys and defaults are fixed by the configuration task (2.1), the health port by
-task 3.1, and documented in `docs/operations.md`, which task 2.3 creates.
+cluster port, and the override publishes that port on localhost. Every key that
+exists and its default is listed in the [operations guide](operations.md); the
+executor's health port joins it with task 3.1.
 
 ## Query lifecycle
 

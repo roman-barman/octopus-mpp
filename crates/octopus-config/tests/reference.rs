@@ -1,6 +1,10 @@
-//! Checks the doc comments of the configuration structs, the source of the
-//! configuration reference: every key is described, and a default stated in
-//! a comment is the real one.
+//! Generates the configuration reference in `docs/operations.md` from the
+//! doc comments of the configuration structs, and fails when the document is
+//! out of date, a key is not described, or a default stated in a comment is
+//! not the real one.
+//!
+//! After changing a key or its comment, rewrite the document with
+//! `UPDATE_DOCS=1 cargo test -p octopus-config --test reference`.
 //!
 //! The structs are read as text, line by line, which works because
 //! `rustfmt` fixes their layout: one `pub <name>: <type>,` per line. In a
@@ -8,6 +12,8 @@
 //! their own; an optional key needs neither.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
 
 use octopus_config::layering::EnvKey;
 use octopus_config::{ConfigError, ExecutorConfig, SchedulerConfig, executor, scheduler};
@@ -20,6 +26,7 @@ type Env = Vec<(String, String)>;
 
 /// What a process needs for this test.
 struct Process {
+    /// Also names its generated block in the document.
     name: &'static str,
     /// The sources that define its structs.
     sources: [&'static str; 3],
@@ -190,6 +197,62 @@ fn sections(process: &Process) -> Vec<Section> {
     out
 }
 
+/// The Markdown of a process: one heading and table per section.
+fn render(process: &Process) -> String {
+    let mut out = String::new();
+    for section in sections(process) {
+        let (title, doc) = match section.path.strip_suffix("[]") {
+            _ if section.path.is_empty() => ("Top level".to_owned(), String::new()),
+            Some(array) => (format!("`[[{array}]]`"), section.doc),
+            None => (format!("`[{}]`", section.path), section.doc),
+        };
+        out.push_str(&format!("#### {title}\n\n"));
+        if !doc.is_empty() {
+            out.push_str(&format!("{doc}\n"));
+        }
+        out.push_str("| Key | Default | Description |\n|---|---|---|\n");
+        for key in section.keys {
+            let name = key.path.rsplit('.').next().unwrap_or(&key.path);
+            let (default, text) = (key.default, key.description);
+            out.push_str(&format!("| `{name}` | {default} | {text} |\n"));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The document with the generated block of every process replaced.
+fn regenerate(document: &str) -> String {
+    let mut out = document.to_owned();
+    for process in processes() {
+        let begin = format!("<!-- begin generated: {} -->\n", process.name);
+        let end = format!("<!-- end generated: {} -->", process.name);
+        let (head, rest) = out.split_once(&begin).expect("the begin marker");
+        let (_, tail) = rest.split_once(&end).expect("the end marker");
+        out = format!("{head}{begin}\n{}{end}{tail}", render(&process));
+    }
+    out
+}
+
+fn document_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/operations.md")
+}
+
+#[test]
+fn the_document_is_up_to_date() {
+    let document = fs::read_to_string(document_path()).unwrap();
+    let expected = regenerate(&document);
+    if std::env::var_os("UPDATE_DOCS").is_some() {
+        fs::write(document_path(), expected).unwrap();
+        return;
+    }
+    assert!(
+        document == expected,
+        "docs/operations.md is out of date; run \
+         `UPDATE_DOCS=1 cargo test -p octopus-config --test reference`"
+    );
+}
+
 /// Every leaf key of a TOML table; keys of array entries as `users[].name`.
 fn leaf_keys(table: &toml::Table, prefix: &str, out: &mut Vec<String>) {
     for (name, value) in table {
@@ -256,5 +319,19 @@ fn the_documented_defaults_are_true() {
                 assert_eq!(set.unwrap(), unchanged, "the default of `{path}`");
             }
         }
+    }
+}
+
+/// The example files of the document load as they are.
+#[test]
+fn the_examples_load() {
+    let document = fs::read_to_string(document_path()).unwrap();
+    for process in processes() {
+        let start = format!("```toml\n# {}.toml\n", process.name);
+        let (_, rest) = document.split_once(&start).expect("an example");
+        let (example, _) = rest.split_once("```").unwrap();
+        let secret = "OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY".to_owned();
+        let env = vec![(secret, "secret".to_owned())];
+        (process.load)(example, env).unwrap();
     }
 }
