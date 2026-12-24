@@ -82,7 +82,7 @@ Every pull request is limited to 500 changed lines and 20 files (`pr-size-gate`)
 - [ ] 6.4b Build the cluster-port gRPC server with an interceptor that rejects all non-executor RPCs (**[upstream f]** only if public items are insufficient); verify an integration test calling `ExecuteQuery` on the cluster port gets `PERMISSION_DENIED` while executors still register
 - [ ] 6.5 **[upstream c]** Bind result tickets to sessions and restrict result fetches to registered executors (wrapper on our client port, or upstream hook); agree approach with owner; verify integration tests for ticket replay from another session and a forged executor address
 - [ ] 6.6 Log authentication outcomes without secrets; verify a unit test on the log formatter and a manual check on the stand
-- [ ] 6.7 Write `docs/security.md` (users, roles, ports, what is internal) and ADR `0005-auth-and-ports.md`; verify linked from architecture
+- [ ] 6.7 Write `docs/security.md` (users, roles, ports, what is internal, and that the executors' ports have no authentication, so the deployment must isolate the cluster network, design D3) and ADR `0005-auth-and-ports.md`; verify linked from architecture
 - [ ] 6.8 Verify cross-protocol tokens and expiry on the stand: a token from the Flight SQL handshake works as `Authorization: Bearer` on HTTP in the same session (same `SET` options), and a token idle past the timeout gets `UNAUTHENTICATED` on both protocols; verify in integration tests
 
 ## 7. Flight SQL completeness
