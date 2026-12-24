@@ -9,3 +9,8 @@ required fields with an error that names the key, and keep secrets out of
 
 Every other crate in the workspace depends on this one; it depends on nothing
 else in the workspace.
+
+The doc comments of the structs are the source of the configuration
+reference: every key says what it does and ends with "Required." or
+"Default: `<TOML value>`.", unless it is optional. `tests/reference.rs` checks
+that, and that the stated defaults are the real ones.

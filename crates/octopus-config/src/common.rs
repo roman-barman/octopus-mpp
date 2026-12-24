@@ -20,7 +20,8 @@ pub struct StorageConfig {
     pub s3: Option<S3Config>,
 }
 
-/// `[storage.s3]`: one S3-compatible endpoint and its credentials.
+/// `[storage.s3]`: one S3-compatible endpoint and its credentials. Without
+/// this section only `file://` locations can be read.
 ///
 /// The credentials of this section win. Without them the standard `AWS_*`
 /// credential variables of the process are used, the first of these that is
@@ -31,26 +32,27 @@ pub struct StorageConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct S3Config {
-    /// The endpoint URL, e.g. `http://seaweedfs:8333`; `None` means AWS
+    /// The endpoint URL, e.g. `http://seaweedfs:8333`; without it, AWS
     /// itself. It is not treated as a secret, so it must not contain a user
     /// or password.
     pub endpoint: Option<String>,
-    /// The region the endpoint expects.
+    /// The region the endpoint expects. Default: `"us-east-1"`.
     #[serde(default = "default_region")]
     pub region: String,
-    /// The access key id, set together with `secret_access_key`; `None`
-    /// leaves the credentials to the environment, as described above.
+    /// The access key id, set together with `secret_access_key`; without
+    /// them the credentials come from the environment, as described above.
     pub access_key_id: Option<String>,
     /// The secret access key, best given through
     /// `OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY` rather than the file.
     pub secret_access_key: Option<SecretString>,
-    /// A session token for temporary credentials.
+    /// A session token for temporary credentials; needs both keys.
     pub session_token: Option<SecretString>,
     /// Address buckets as `endpoint/bucket` instead of `bucket.endpoint`;
     /// a self-hosted server such as SeaweedFS usually needs `true`.
+    /// Default: `false`.
     #[serde(default)]
     pub path_style: bool,
-    /// Allow a plain `http://` endpoint.
+    /// Allow a plain `http://` endpoint. Default: `false`.
     #[serde(default)]
     pub allow_http: bool,
 }
@@ -63,10 +65,12 @@ fn default_region() -> String {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LoggingConfig {
-    /// One JSON object per line, or human-readable key-value text.
+    /// `json` for one JSON object per line, `text` for human-readable
+    /// key-value text. Default: `"text"`.
     pub format: LogFormat,
     /// A filter in `tracing` directive syntax: `info`, or
     /// `info,octopus_gateway=debug` for a level per module.
+    /// Default: `"info"`.
     pub level: String,
 }
 
