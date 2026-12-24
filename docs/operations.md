@@ -78,8 +78,8 @@ long they stay, and the software checks only the first of these rules:
 3. `data.job_data_ttl_secs` (executor, default 86400) **must exceed** the
    scheduler's `cluster.result_retention_secs` **plus the running time of the
    longest query**. The executor counts from its own last write to the job's
-   files, and other executors may work on the query long after that. It cannot
-   see the scheduler's configuration, so nothing checks this. With a smaller
+   files, and the query may run long after that, there or on other executors. It
+   cannot see the scheduler's configuration, so nothing checks this. With a smaller
    value it may delete files that a running query or a client still needs. The
    scheduler itself keeps the files for two `http.page_fetch_timeout_secs`
    longer than the retention, so leave room for that too.
@@ -250,7 +250,7 @@ Generated like the scheduler's.
 |---|---|---|
 | `work_dir` | required | The directory of shuffle and result files. It must belong to this executor alone and hold nothing else: every directory in it is deleted at shutdown, and earlier once unchanged for `job_data_ttl_secs`. |
 | `spill_dir` | required | The directory of spill files of sort and aggregation, which go to `spill_dir/<executor id>/`; that subdirectory is emptied at start-up. Must not overlap `work_dir`. |
-| `job_data_ttl_secs` | `86400` | A job's data is removed from `work_dir` when this executor has not written to it for this long, even while the query still runs elsewhere. Must exceed the longest query plus the scheduler's `cluster.result_retention_secs`, which the executor cannot check. |
+| `job_data_ttl_secs` | `86400` | A job's data is removed from `work_dir` when this executor has not written to it for this long, even while the query still runs. Must exceed the longest query plus the scheduler's `cluster.result_retention_secs`, which the executor cannot check. |
 | `job_data_cleanup_interval_secs` | `3600` | How often the sweep runs; data may outlive the TTL by up to one interval. |
 
 #### `[storage.s3]`
