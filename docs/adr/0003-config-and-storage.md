@@ -34,10 +34,10 @@ so.
 
 ## Consequences
 
-- An invalid setting, or missing credentials for a configured store, shows when
-  the process starts, not in the first query. What only the store can tell, a
-  wrong endpoint or key, still shows at the first request, and so does an
-  `s3://` table without a `[storage.s3]` section.
+- An invalid setting, or a custom endpoint without credentials, stops the
+  process at start. Other mistakes still show only at the first request to a
+  bucket, for example a wrong endpoint or key, AWS itself without an instance
+  role, an endpoint that needs `path_style`, or no `[storage.s3]` section.
 - The same `[storage.s3]` must reach the scheduler and every executor; nothing
   compares them.
 - All tables of a cluster share one endpoint and one set of credentials.

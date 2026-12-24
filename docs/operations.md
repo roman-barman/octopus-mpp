@@ -29,6 +29,10 @@ These are small working files. The secret key is not in them; both processes
 get it from `OCTOPUS_STORAGE_S3_SECRET_ACCESS_KEY`. The `[storage.s3]` section
 must be the same on the scheduler and on every executor.
 
+The scheduler starts without any user, but then nobody can log in. Add at least
+one under `[[auth.users]]` or in `OCTOPUS_AUTH_USERS`; the
+[reference](#scheduler-reference) lists the keys of a user.
+
 ```toml
 # scheduler.toml
 [catalog]
@@ -84,8 +88,8 @@ What a client sees:
 
 - **An HTTP client that pauses too long loses its result.** After
   `http.statement_idle_timeout_secs` without a request the statement is dropped
-  and its files are removed, well before the retention ends. Raise this timeout
-  for clients that pause.
+  and its files are removed, even if the retention has not ended. Raise this
+  timeout for clients that pause.
 - **A client slower than the retention loses the rest of its result.** Over
   HTTP, a page that was not served before the retention ended answers 410 Gone
   with a message about the retention; only a retry of the current page still
