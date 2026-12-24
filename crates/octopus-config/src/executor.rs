@@ -18,6 +18,7 @@ use crate::layering::{self, EnvKey};
 pub struct ExecutorConfig {
     /// A stable identifier shown in the monitoring API, logs, and metrics
     /// (`observability` spec); without it Ballista generates one per start.
+    /// Letters, digits, `-`, and `_` only, because it names a directory.
     pub id: Option<String>,
     /// `[cluster]`: how to reach the scheduler and where to listen.
     pub cluster: ClusterConfig,
@@ -74,16 +75,20 @@ pub struct ResourcesConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataConfig {
-    /// The directory of shuffle and result files, swept after
+    /// The directory of shuffle and result files. It must belong to this
+    /// executor alone and hold nothing else: every directory in it is
+    /// deleted at shutdown, and earlier once unchanged for
     /// `job_data_ttl_secs`. Required.
     pub work_dir: PathBuf,
     /// The directory of spill files of sort and aggregation, which go to
     /// `spill_dir/<executor id>/`; that subdirectory is emptied at
     /// start-up. Must not overlap `work_dir`. Required.
     pub spill_dir: PathBuf,
-    /// Job data older than this is removed from `work_dir`; must exceed the
-    /// scheduler's `cluster.result_retention_secs`, which the executor
-    /// cannot check. Default: `86400`.
+    /// A job's data is removed from `work_dir` when this executor has not
+    /// written to it for this long, even while the query still runs
+    /// elsewhere. Must exceed the longest query plus the scheduler's
+    /// `cluster.result_retention_secs`, which the executor cannot check.
+    /// Default: `86400`.
     #[serde(default = "default_job_data_ttl")]
     pub job_data_ttl_secs: u64,
     /// How often the sweep runs; data may outlive the TTL by up to one

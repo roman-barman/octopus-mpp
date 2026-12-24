@@ -95,7 +95,8 @@ pub struct HttpConfig {
     /// Default: `8080`.
     pub bind_port: u16,
     /// A statement whose results are not fetched for this long is
-    /// cancelled; must be below `cluster.result_retention_secs`.
+    /// cancelled or, when finished, dropped with its results; must be
+    /// below `cluster.result_retention_secs`.
     /// Default: `600`.
     pub statement_idle_timeout_secs: u64,
     /// The longest one page fetch from the executors may take.
