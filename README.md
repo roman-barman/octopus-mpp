@@ -49,7 +49,8 @@ clients (DataGrip / ADBC / curl)
 More detail, and the reasons behind it:
 
 - [`docs/architecture.md`](docs/architecture.md) — components, crates, ports, and (as they are built) the query lifecycle and the Ballista extension points we use
-- [`docs/adr/`](docs/adr/) — architecture decision records: [ADR-0001](docs/adr/0001-ballista-as-dependency.md) Ballista as a dependency, [ADR-0002](docs/adr/0002-workspace-layout.md) workspace layout, [ADR-0008](docs/adr/0008-engine-set-56.md) engine set 56
+- [`docs/operations.md`](docs/operations.md) — configuration reference and how long results live
+- [`docs/adr/`](docs/adr/) — architecture decision records: [ADR-0001](docs/adr/0001-ballista-as-dependency.md) Ballista as a dependency, [ADR-0002](docs/adr/0002-workspace-layout.md) workspace layout, [ADR-0003](docs/adr/0003-config-and-storage.md) configuration and storage, [ADR-0008](docs/adr/0008-engine-set-56.md) engine set 56
 
 ## How work is organized
 
