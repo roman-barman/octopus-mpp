@@ -85,8 +85,8 @@ pub struct DataConfig {
     /// start-up. Must not overlap `work_dir`. Required.
     pub spill_dir: PathBuf,
     /// A job's data is removed from `work_dir` when this executor has not
-    /// written to it for this long, even while the query still runs
-    /// elsewhere. Must exceed the longest query plus the scheduler's
+    /// written to it for this long, even while the query still runs.
+    /// Must exceed the longest query plus the scheduler's
     /// `cluster.result_retention_secs`, which the executor cannot check.
     /// Default: `86400`.
     #[serde(default = "default_job_data_ttl")]
