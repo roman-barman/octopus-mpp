@@ -19,7 +19,9 @@ repository = "https://github.com/roman-barman/octopus-mpp"
 [workspace.dependencies]
 # Our own crates. The version is there for the `deny` gate, which refuses a
 # dependency without one (`wildcards`); Cargo uses the path.
+octopus-codec = { version = "0.1.0", path = "crates/octopus-codec" }
 octopus-config = { version = "0.1.0", path = "crates/octopus-config" }
+octopus-storage = { version = "0.1.0", path = "crates/octopus-storage" }
 
 # The coupled engine set: the crates we name are pinned exactly (`=`), because
 # Ballista requires one DataFusion major and one Arrow major and `Cargo.lock`
@@ -60,6 +62,10 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_path_to_error = "0.1"
 thiserror = "2.0.21"
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
+
+# The free space of a file system, `statvfs` (`octopus-executor`): a safe
+# wrapper around the system call, already in the tree through `tempfile`.
+rustix = { version = "1.1", features = ["fs"] }
 
 # The URL type in the signature of DataFusion's `ObjectStoreRegistry`.
 url = "2.5"

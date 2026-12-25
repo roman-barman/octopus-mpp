@@ -104,6 +104,7 @@ matches the code.
 | `LogicalExtensionCodec` (DataFusion) | `octopus-codec`, `OctopusLogicalCodec` | the place where Delta Lake tables join the logical plans on the wire (task 9.2); until then it passes every call to Ballista's codec |
 | `PhysicalExtensionCodec` (DataFusion) | `octopus-codec`, `OctopusPhysicalCodec` | the same for the physical plans that the scheduler sends to the executors |
 | `ConfigExtension`, `ExtensionOptions` (DataFusion) | `octopus-codec`, `OctopusOptions` | registers `octopus.user`, `octopus.role`, and `octopus.query_timeout`; Ballista drops a session option whose namespace the receiving process does not know |
+| `RuntimeProducer` (Ballista) | `octopus-executor`, `shared_runtime_producer` | gives every session the one `RuntimeEnv` of the process, with our object stores and spill directory; Ballista's own producer builds a new runtime per call, which would empty the footer cache for each request with tasks (design D7). The process starts using it with the wiring in task 3.1 |
 
 ## Decisions
 

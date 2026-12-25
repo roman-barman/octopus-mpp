@@ -8,8 +8,18 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+ballista-core.workspace = true
 ballista-executor.workspace = true
+datafusion.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+octopus-codec.workspace = true
+octopus-config.workspace = true
+octopus-storage.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
