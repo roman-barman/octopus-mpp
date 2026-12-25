@@ -76,6 +76,8 @@ async-trait = "0.1"
 futures = "0.3"
 tempfile = "3.27"
 tokio = { version = "1.54", features = ["macros", "rt"] }
+# Tests only: sends a request to an axum router without a port.
+tower = { version = "0.5", features = ["util"] }
 
 # Lints every crate inherits with `[lints] workspace = true`. Warnings stay
 # warnings in a local `cargo build`; CI and the documented commands pass

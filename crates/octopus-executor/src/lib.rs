@@ -4,9 +4,11 @@
 //! (`main.rs`) puts the parts together; they are a library so that each can be
 //! tested without a process.
 //!
+//! - [`health`] answers the probes of the orchestrator;
 //! - [`spill`] prepares the directory of the spill files and measures the
 //!   space they may use;
 //! - [`runtime`] builds the one DataFusion runtime that all sessions share.
 
+pub mod health;
 pub mod runtime;
 pub mod spill;
