@@ -260,7 +260,7 @@ cluster: Ballista serves the first two without authentication (D3).
 |---|---|---|
 | `scheduler_url` | required | The scheduler's cluster port as `http://host:port`, e.g. `http://scheduler:50050`. The connection is not encrypted, so `https://` is refused, as are a missing port and a path. |
 | `connect_timeout_secs` | `60` | How long a starting executor keeps trying to connect to the scheduler before it exits, from 1 to 65535. No effect once it is connected. |
-| `bind_host` | `"0.0.0.0"` | The address to listen on. |
+| `bind_host` | `"0.0.0.0"` | The IP address to listen on, not a name. A specific one is also the address that the scheduler and the other executors connect to, so they must be able to reach it. With `0.0.0.0` they use the one from which this executor reaches the scheduler; `::` is refused. |
 | `bind_port` | `50051` | The port that serves shuffle and result data (Arrow Flight) to the cluster; never published outside it. |
 | `bind_grpc_port` | `50052` | The port on which the scheduler hands this executor its tasks (Ballista gRPC); never published outside the cluster. |
 | `bind_health_port` | `50053` | The HTTP port of the probes `/healthz` and `/readyz`. |

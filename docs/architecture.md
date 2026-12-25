@@ -106,7 +106,7 @@ matches the code.
 | `ConfigExtension`, `ExtensionOptions` (DataFusion) | `octopus-codec`, `OctopusOptions` | registers `octopus.user`, `octopus.role`, and `octopus.query_timeout`; Ballista drops a session option whose namespace the receiving process does not know |
 | `RuntimeProducer` (Ballista) | `octopus-executor`, `shared_runtime_producer` | gives every session the one `RuntimeEnv` of the process, with our object stores and spill directory; Ballista's own producer builds a new runtime per call, which would empty the footer cache for each request with tasks (design D7) |
 | `ConfigProducer` (Ballista) | `octopus-executor`, `settings` | registers `OctopusOptions` in the empty session configuration into which the executor decodes the options of a task |
-| `override_*_codec`, `ExecutorHealth` (Ballista's `ExecutorProcessConfig`) | `octopus-executor`, `settings` | installs our two codecs, and shares the heartbeat state with our `/readyz` |
+| `override_logical_codec`, `override_physical_codec` (Ballista's `ExecutorProcessConfig`) | `octopus-executor`, `settings` | installs our two codecs |
 
 ## Decisions
 
