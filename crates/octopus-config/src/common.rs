@@ -228,6 +228,19 @@ pub(crate) fn positive(key: &str, value: u64, max: u64) -> Result<(), ConfigErro
     Ok(())
 }
 
+/// Fails with both keys when two listeners of a process have the same port.
+/// Two ports 0 are not the same: the operating system picks each.
+pub(crate) fn distinct_ports(ports: &[(&str, u16)]) -> Result<(), ConfigError> {
+    for (index, (first, port)) in ports.iter().enumerate() {
+        for (second, other) in &ports[index + 1..] {
+            if port == other && *port != 0 {
+                return Err(invalid(&[first, second], "must be different ports"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Builds a [`ConfigError::Invalid`].
 pub(crate) fn invalid(keys: &[&str], message: impl Into<String>) -> ConfigError {
     debug_assert!(!keys.is_empty(), "every configuration error names a key");

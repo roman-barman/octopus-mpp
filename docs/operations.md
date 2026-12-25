@@ -224,13 +224,17 @@ Generated like the scheduler's.
 
 #### `[cluster]`
 
-`[cluster]`: the link to the scheduler and the executor's own port.
+`[cluster]`: the link to the scheduler and the executor's own ports,
+which must be three different ones. None is published outside the
+cluster: Ballista serves the first two without authentication (D3).
 
 | Key | Default | Description |
 |---|---|---|
 | `scheduler_url` | required | The scheduler's cluster port, e.g. `http://scheduler:50050`. |
 | `bind_host` | `"0.0.0.0"` | The address to listen on. |
 | `bind_port` | `50051` | The port that serves shuffle and result data (Arrow Flight) to the cluster; never published outside it. |
+| `bind_grpc_port` | `50052` | The port on which the scheduler hands this executor its tasks (Ballista gRPC); never published outside the cluster. |
+| `bind_health_port` | `50053` | The HTTP port of the probes `/healthz` and `/readyz`. |
 
 #### `[resources]`
 

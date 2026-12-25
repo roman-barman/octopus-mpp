@@ -8,8 +8,8 @@ use serde::Deserialize;
 use crate::ConfigError;
 use crate::auth::AuthConfig;
 use crate::common::{
-    LoggingConfig, SHARED_KEYS, StorageConfig, invalid, non_empty, non_empty_path, positive,
-    seconds,
+    LoggingConfig, SHARED_KEYS, StorageConfig, distinct_ports, invalid, non_empty, non_empty_path,
+    positive, seconds,
 };
 use crate::layering::{self, EnvKey};
 
@@ -231,14 +231,7 @@ impl SchedulerConfig {
             ("flight_sql.bind_port", self.flight_sql.bind_port),
             ("http.bind_port", self.http.bind_port),
         ];
-        for (index, (first, port)) in ports.iter().enumerate() {
-            for (second, other) in &ports[index + 1..] {
-                if port == other && *port != 0 {
-                    return Err(invalid(&[first, second], "must be different ports"));
-                }
-            }
-        }
-        Ok(())
+        distinct_ports(&ports)
     }
 }
 

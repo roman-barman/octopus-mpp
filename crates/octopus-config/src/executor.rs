@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use crate::ConfigError;
 use crate::common::{
-    LoggingConfig, SHARED_KEYS, StorageConfig, invalid, non_empty, non_empty_path, seconds,
+    LoggingConfig, SHARED_KEYS, StorageConfig, distinct_ports, invalid, non_empty, non_empty_path,
+    seconds,
 };
 use crate::layering::{self, EnvKey};
 
@@ -35,7 +36,9 @@ pub struct ExecutorConfig {
     pub logging: LoggingConfig,
 }
 
-/// `[cluster]`: the link to the scheduler and the executor's own port.
+/// `[cluster]`: the link to the scheduler and the executor's own ports,
+/// which must be three different ones. None is published outside the
+/// cluster: Ballista serves the first two without authentication (D3).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClusterConfig {
@@ -48,6 +51,15 @@ pub struct ClusterConfig {
     /// cluster; never published outside it. Default: `50051`.
     #[serde(default = "default_bind_port")]
     pub bind_port: u16,
+    /// The port on which the scheduler hands this executor its tasks
+    /// (Ballista gRPC); never published outside the cluster.
+    /// Default: `50052`.
+    #[serde(default = "default_bind_grpc_port")]
+    pub bind_grpc_port: u16,
+    /// The HTTP port of the probes `/healthz` and `/readyz`.
+    /// Default: `50053`.
+    #[serde(default = "default_bind_health_port")]
+    pub bind_health_port: u16,
 }
 
 fn default_bind_host() -> String {
@@ -56,6 +68,14 @@ fn default_bind_host() -> String {
 
 fn default_bind_port() -> u16 {
     50051
+}
+
+fn default_bind_grpc_port() -> u16 {
+    50052
+}
+
+fn default_bind_health_port() -> u16 {
+    50053
 }
 
 /// `[resources]`: what tasks may use (`query-execution` spec).
@@ -112,6 +132,8 @@ pub fn keys() -> Vec<EnvKey> {
         EnvKey::text("cluster.scheduler_url"),
         EnvKey::text("cluster.bind_host"),
         EnvKey::toml("cluster.bind_port"),
+        EnvKey::toml("cluster.bind_grpc_port"),
+        EnvKey::toml("cluster.bind_health_port"),
         EnvKey::toml("resources.vcores"),
         EnvKey::toml("resources.memory_pool_fraction"),
         EnvKey::toml("resources.memory_pool_size"),
@@ -167,11 +189,7 @@ impl ExecutorConfig {
             return Err(invalid(&["cluster.scheduler_url"], message));
         }
         non_empty("cluster.bind_host", &self.cluster.bind_host)?;
-        // The executor tells the cluster its configured port, so 0 (an
-        // OS-picked port) would be advertised as 0 and be unreachable.
-        if self.cluster.bind_port == 0 {
-            return Err(invalid(&["cluster.bind_port"], "must not be 0"));
-        }
+        self.validate_ports()?;
         self.validate_resources()?;
         seconds("data.job_data_ttl_secs", self.data.job_data_ttl_secs)?;
         let interval = self.data.job_data_cleanup_interval_secs;
@@ -181,6 +199,24 @@ impl ExecutorConfig {
         self.validate_directories()?;
         self.storage.validate()?;
         self.logging.validate()
+    }
+
+    /// Three different ports, none of them 0: the executor tells the
+    /// scheduler its configured ports, so one that the operating system picks
+    /// would be announced as 0. The health port follows the same rule, since
+    /// nobody could find it either.
+    fn validate_ports(&self) -> Result<(), ConfigError> {
+        let ports = [
+            ("cluster.bind_port", self.cluster.bind_port),
+            ("cluster.bind_grpc_port", self.cluster.bind_grpc_port),
+            ("cluster.bind_health_port", self.cluster.bind_health_port),
+        ];
+        for (key, port) in ports {
+            if port == 0 {
+                return Err(invalid(&[key], "must not be 0"));
+            }
+        }
+        distinct_ports(&ports)
     }
 
     /// At most one way to size the memory pool, and a sensible value.
