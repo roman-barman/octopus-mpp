@@ -2888,7 +2888,15 @@ dependencies = [
 name = "octopus-executor"
 version = "0.1.0"
 dependencies = [
+ "ballista-core",
  "ballista-executor",
+ "datafusion",
+ "octopus-codec",
+ "octopus-config",
+ "octopus-storage",
+ "rustix",
+ "tempfile",
+ "thiserror",
  "tracing",
 ]
 
