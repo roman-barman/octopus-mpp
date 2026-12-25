@@ -60,6 +60,9 @@ pub enum ProcessError {
 /// this executor, which should then start again. The storage registry comes
 /// first, before any port is opened (design D5).
 pub async fn run(config: &ExecutorConfig) -> Result<(), ProcessError> {
+    // A task of its own, so that a signal during the steps below is not lost:
+    // the listener exists only once something polls it.
+    let signal = tokio::spawn(shutdown_signal());
     let host = bind_address(config)?;
     let stores = StorageRegistry::new(&config.storage).map_err(ProcessError::Storage)?;
     let id = config.id.clone().unwrap_or_else(new_instance_id);
@@ -85,7 +88,7 @@ pub async fn run(config: &ExecutorConfig) -> Result<(), ProcessError> {
     info!(executor_id = %id, spill_limit = spill.limit, "starting the executor");
     let health = ballista.health.clone();
     let executor = start_executor_process(Arc::new(ballista));
-    let end = run_until_stopped(executor, shutdown_signal(), health).await;
+    let end = run_until_stopped(executor, signal, health).await;
 
     // The directory goes before the port of the probes, which keeps a second
     // process with this configuration out of it. If the scheduler never
@@ -139,7 +142,8 @@ async fn run_until_stopped<S>(
     }
     registered |= health.is_ready();
     // Ballista listens for signals only when it is registered. Before that
-    // there is nothing to finish.
+    // there is nothing to finish. A signal between the registration and the
+    // first heartbeat also ends here, without a clean stop.
     let result = if registered { executor.await } else { Ok(()) };
     End {
         registered,
