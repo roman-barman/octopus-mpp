@@ -75,12 +75,12 @@ async fn exit_code(mut child: Child) -> Option<i32> {
 #[ignore = "opens the fixed ports 50050, 50060, 8080, and 8333"]
 async fn the_executor_registers_and_its_exit_code_tells_how_it_ended() {
     let dir = tempfile::tempdir().unwrap();
-    let start = || {
+    let command = || {
         let cluster = "scheduler_url = 'http://127.0.0.1:50050'\nbind_host = '127.0.0.1'\n\
                        bind_port = 8080\nbind_grpc_port = 8333\nbind_health_port = 50060";
-        let mut command = executor(dir.path(), cluster, "[resources]\nvcores = 3");
-        command.spawn().unwrap()
+        executor(dir.path(), cluster, "[resources]\nvcores = 3")
     };
+    let start = || command().spawn().unwrap();
     let stop = |child: &Child| kill_process(Pid::from_child(child), Signal::TERM).unwrap();
     let spill = dir.path().join("spill/exec-1");
 
@@ -112,7 +112,12 @@ async fn the_executor_registers_and_its_exit_code_tells_how_it_ended() {
 
     // Registered, but the port for shuffle data is taken.
     let _taken = TcpListener::bind("127.0.0.1:8080").unwrap();
-    assert_eq!(exit_code(start()).await, Some(1));
+    let mut last = command();
+    let output = tokio::task::spawn_blocking(move || last.output()).await;
+    let output = output.unwrap().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("without being told to"), "{error}");
     assert!(!spill.exists());
     server.abort();
 }
