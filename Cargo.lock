@@ -2867,6 +2867,8 @@ dependencies = [
  "ballista-core",
  "datafusion",
  "datafusion-proto",
+ "octopus-config",
+ "tokio",
 ]
 
 [[package]]
