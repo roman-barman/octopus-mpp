@@ -29,7 +29,7 @@ pub mod scheduler;
 mod test_support;
 
 pub use auth::{AuthConfig, Role, UserConfig};
-pub use common::{LogFormat, LoggingConfig, S3Config, StorageConfig};
+pub use common::{LogFormat, LoggingConfig, MAX_SECS, S3Config, StorageConfig};
 pub use error::ConfigError;
 pub use executor::ExecutorConfig;
 pub use scheduler::SchedulerConfig;

@@ -11,8 +11,9 @@ so that an executor keeps them when a session configuration is shipped to it.
 
 The codecs arrive with the second half of task 2.5 and pass every call to
 Ballista's default codecs at first; task 9.2 puts the Delta Lake branch in
-front of them. Their constructors take the storage configuration, on the current assumption (design D8) that decoding a
-Delta scan on an executor rebuilds its log store.
+front of them. Their constructors take the storage configuration, on the
+current assumption (design D8) that decoding a Delta scan on an executor
+rebuilds its log store.
 
 Depends on `octopus-config`, and may depend on `octopus-storage` once task 9.2
 needs it, so that the executor can link it without the catalog, session, or
