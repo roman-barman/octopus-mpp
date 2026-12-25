@@ -45,10 +45,29 @@ fn logging_defaults_to_text_at_info() {
 }
 
 #[test]
-fn an_empty_log_level_is_rejected() {
-    let logging: LoggingConfig = toml::from_str("level = \"\"").unwrap();
-    let message = logging.validate().unwrap_err().to_string();
-    assert!(message.contains("`logging.level`"), "{message}");
+fn a_filter_that_would_log_almost_nothing_is_rejected() {
+    let check = |level: &str| {
+        let logging = LoggingConfig {
+            level: level.to_owned(),
+            ..Default::default()
+        };
+        logging.validate().map_err(|error| error.to_string())
+    };
+    let bad = [
+        "",
+        "inof",
+        "warning",
+        "octopus_executor",
+        "a=debug, info",
+        "info,",
+    ];
+    for level in bad {
+        let message = check(level).unwrap_err();
+        assert!(message.contains("`logging.level`"), "{level}: {message}");
+    }
+    for level in ["info", "WARN", "off,a::b=trace", "a=debug,info"] {
+        check(level).unwrap();
+    }
 }
 
 #[test]
