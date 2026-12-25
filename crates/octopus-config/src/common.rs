@@ -199,10 +199,10 @@ fn in_header(key: &str, value: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// The longest duration a `_secs` key accepts: 100 years. Far beyond any
-/// sensible setting, and small enough that adding a few of them to an
-/// `Instant` or to each other cannot overflow.
-pub(crate) const MAX_SECS: u64 = 100 * 365 * 24 * 3600;
+/// The longest duration a `_secs` key accepts, and `octopus.query_timeout`
+/// with it: 100 years. Far beyond any sensible setting, and small enough that
+/// adding a few of them to an `Instant` or to each other cannot overflow.
+pub const MAX_SECS: u64 = 100 * 365 * 24 * 3600;
 
 /// Fails with the key unless `value` is a duration of 1 s to [`MAX_SECS`].
 pub(crate) fn seconds(key: &str, value: u64) -> Result<(), ConfigError> {

@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 
 use datafusion::common::config::{ConfigEntry, ConfigExtension, ExtensionOptions};
 use datafusion::common::{Result, config_err};
-use octopus_config::Role;
+use octopus_config::{MAX_SECS, Role};
 
 const USER: &str = "octopus.user";
 const ROLE: &str = "octopus.role";
@@ -106,18 +106,20 @@ fn parse_role(value: &str) -> Result<Role> {
     }
 }
 
-/// Reads a time limit into seconds; zero is no limit.
+/// Reads a time limit into seconds, at most [`MAX_SECS`]; zero is no limit.
 fn parse_timeout(value: &str) -> Result<Option<NonZeroU64>> {
     let seconds = [("s", 1), ("m", 60), ("h", 3600)]
         .into_iter()
         .find_map(|(unit, factor)| {
             let number: u64 = value.strip_suffix(unit)?.parse().ok()?;
             number.checked_mul(factor)
-        });
+        })
+        .filter(|seconds| *seconds <= MAX_SECS);
     match seconds {
         Some(seconds) => Ok(NonZeroU64::new(seconds)),
         None => config_err!(
-            "{QUERY_TIMEOUT} must be a whole number of s, m, or h, such as 30s, not '{value}'"
+            "{QUERY_TIMEOUT} must be a whole number of s, m, or h, such as 30s, \
+             and at most {MAX_SECS}s, not '{value}'"
         ),
     }
 }

@@ -54,6 +54,14 @@ async fn sql_sets_and_removes_the_query_timeout() {
 }
 
 #[test]
+fn the_query_timeout_has_the_limit_of_the_configuration() {
+    let timeout = |seconds: u64| set("octopus.query_timeout", &format!("{seconds}s"));
+    let longest = timeout(MAX_SECS).unwrap();
+    assert_eq!(longest.query_timeout_secs, NonZeroU64::new(MAX_SECS));
+    assert!(timeout(MAX_SECS + 1).is_err());
+}
+
+#[test]
 fn a_wrong_value_or_name_is_refused_by_its_full_name() {
     for (key, value) in [
         ("octopus.role", "root"),
