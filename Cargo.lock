@@ -2888,6 +2888,7 @@ dependencies = [
 name = "octopus-executor"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "ballista-core",
  "ballista-executor",
  "datafusion",
@@ -2897,6 +2898,8 @@ dependencies = [
  "rustix",
  "tempfile",
  "thiserror",
+ "tokio",
+ "tower",
  "tracing",
 ]
 
