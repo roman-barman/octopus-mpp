@@ -234,7 +234,7 @@ One entry of `[[auth.users]]`.
 | Key | Default | Description |
 |---|---|---|
 | `format` | `"text"` | `json` for one JSON object per line, `text` for human-readable key-value text. |
-| `level` | `"info"` | A filter in `tracing` directive syntax: `info`, or `info,octopus_gateway=debug` for a level per module. The levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`. No spaces, and a module always with its level. |
+| `level` | `"info"` | A filter in `tracing` directive syntax: `info`, or `info,octopus_gateway=debug` for a level per module. The levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`. One of them must stand alone: it applies to all other modules. No spaces, and a module always with its level. |
 
 <!-- end generated: scheduler -->
 
@@ -315,6 +315,6 @@ change the endpoint or the region (design D5).
 | Key | Default | Description |
 |---|---|---|
 | `format` | `"text"` | `json` for one JSON object per line, `text` for human-readable key-value text. |
-| `level` | `"info"` | A filter in `tracing` directive syntax: `info`, or `info,octopus_gateway=debug` for a level per module. The levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`. No spaces, and a module always with its level. |
+| `level` | `"info"` | A filter in `tracing` directive syntax: `info`, or `info,octopus_gateway=debug` for a level per module. The levels are `off`, `error`, `warn`, `info`, `debug`, and `trace`. One of them must stand alone: it applies to all other modules. No spaces, and a module always with its level. |
 
 <!-- end generated: executor -->

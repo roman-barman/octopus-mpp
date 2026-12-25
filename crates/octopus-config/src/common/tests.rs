@@ -60,6 +60,11 @@ fn a_filter_that_would_log_almost_nothing_is_rejected() {
         "octopus_executor",
         "a=debug, info",
         "info,",
+        "info=",
+        "level=info",
+        "info;a=debug",
+        "a=debug",
+        "info,a=",
     ];
     for level in bad {
         let message = check(level).unwrap_err();
