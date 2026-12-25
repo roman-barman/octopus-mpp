@@ -2,6 +2,7 @@
 //! overridable by an `OCTOPUS_*` variable, laid out in sections by topic
 //! (owner decision 2026-12-06).
 
+use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
@@ -9,7 +10,7 @@ use serde::Deserialize;
 use crate::ConfigError;
 use crate::common::{
     LoggingConfig, SHARED_KEYS, StorageConfig, distinct_ports, invalid, non_empty, non_empty_path,
-    seconds,
+    positive, seconds,
 };
 use crate::layering::{self, EnvKey};
 
@@ -19,7 +20,10 @@ use crate::layering::{self, EnvKey};
 pub struct ExecutorConfig {
     /// A stable identifier shown in the monitoring API, logs, and metrics
     /// (`observability` spec); without it Ballista generates one per start.
-    /// Letters, digits, `-`, and `_` only, because it names a directory.
+    /// Two running executors must never share an id. What each choice means
+    /// after a crash is in "When an executor crashes" of the operations
+    /// guide. Letters, digits, `-`, and `_` only, because it names a
+    /// directory.
     pub id: Option<String>,
     /// `[cluster]`: how to reach the scheduler and where to listen.
     pub cluster: ClusterConfig,
@@ -42,8 +46,15 @@ pub struct ExecutorConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClusterConfig {
-    /// The scheduler's cluster port, e.g. `http://scheduler:50050`. Required.
+    /// The scheduler's cluster port as `http://host:port`, e.g.
+    /// `http://scheduler:50050`. The connection is not encrypted, so
+    /// `https://` is refused, as are a missing port and a path. Required.
     pub scheduler_url: String,
+    /// How long a starting executor keeps trying to connect to the scheduler
+    /// before it exits, from 1 to 65535. No effect once it is connected.
+    /// Default: `60`.
+    #[serde(default = "default_connect_timeout")]
+    pub connect_timeout_secs: u16,
     /// The address to listen on. Default: `"0.0.0.0"`.
     #[serde(default = "default_bind_host")]
     pub bind_host: String,
@@ -60,6 +71,10 @@ pub struct ClusterConfig {
     /// Default: `50053`.
     #[serde(default = "default_bind_health_port")]
     pub bind_health_port: u16,
+}
+
+fn default_connect_timeout() -> u16 {
+    60
 }
 
 fn default_bind_host() -> String {
@@ -102,7 +117,9 @@ pub struct DataConfig {
     pub work_dir: PathBuf,
     /// The directory of spill files of sort and aggregation, which go to
     /// `spill_dir/<executor id>/`; that subdirectory is emptied at
-    /// start-up. Must not overlap `work_dir`. Required.
+    /// start-up, and no other is touched. Without an `id` the files of a
+    /// crashed executor stay here until someone deletes them. Must not
+    /// overlap `work_dir`. Required.
     pub spill_dir: PathBuf,
     /// A job's data is removed from `work_dir` when this executor has not
     /// written to it for this long, even while the query still runs.
@@ -125,11 +142,39 @@ fn default_cleanup_interval() -> u64 {
     3600
 }
 
+impl ClusterConfig {
+    /// The host and the port of `scheduler_url`, as Ballista takes them. It
+    /// always connects with `http://`, so any other scheme, and a path, would
+    /// be dropped without a word; they are errors here (D10).
+    pub fn scheduler_address(&self) -> Result<(String, u16), ConfigError> {
+        host_and_port(&self.scheduler_url).ok_or_else(|| {
+            let message = "must be http://host:port, without https:// or a path";
+            invalid(&["cluster.scheduler_url"], message)
+        })
+    }
+}
+
+/// Splits `http://host:port`. The host is a name, an IPv4 address, or an IPv6
+/// address in brackets, which stay in the result: Ballista builds a URL of it.
+fn host_and_port(url: &str) -> Option<(String, u16)> {
+    let (host, port) = url.strip_prefix("http://")?.rsplit_once(':')?;
+    let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    let valid = match host.strip_prefix('[') {
+        Some(rest) => rest.strip_suffix(']')?.parse::<Ipv6Addr>().is_ok(),
+        None => !host.is_empty() && host.chars().all(name),
+    };
+    // `parse` alone would accept `+50050`.
+    let digits = port.chars().all(|c| c.is_ascii_digit());
+    let port = port.parse().ok().filter(|port| *port != 0)?;
+    (valid && digits).then(|| (host.to_owned(), port))
+}
+
 /// Every key of the executor, for environment overrides.
 pub fn keys() -> Vec<EnvKey> {
     let own = [
         EnvKey::text("id"),
         EnvKey::text("cluster.scheduler_url"),
+        EnvKey::toml("cluster.connect_timeout_secs"),
         EnvKey::text("cluster.bind_host"),
         EnvKey::toml("cluster.bind_port"),
         EnvKey::toml("cluster.bind_grpc_port"),
@@ -178,16 +223,10 @@ impl ExecutorConfig {
                 return Err(invalid(&["id"], message));
             }
         }
-        let url = &self.cluster.scheduler_url;
-        non_empty("cluster.scheduler_url", url)?;
-        let rest = url
-            .strip_prefix("http://")
-            .or_else(|| url.strip_prefix("https://"));
-        let host = rest.map(|rest| rest.split([':', '/']).next().unwrap_or_default());
-        if host.is_none_or(|host| host.is_empty() || host.contains(char::is_whitespace)) {
-            let message = "must be http:// or https:// followed by a host";
-            return Err(invalid(&["cluster.scheduler_url"], message));
-        }
+        self.cluster.scheduler_address()?;
+        let timeout = self.cluster.connect_timeout_secs;
+        let max = u64::from(u16::MAX);
+        positive("cluster.connect_timeout_secs", timeout.into(), max)?;
         non_empty("cluster.bind_host", &self.cluster.bind_host)?;
         self.validate_ports()?;
         self.validate_resources()?;
