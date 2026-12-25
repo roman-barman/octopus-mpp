@@ -1,5 +1,5 @@
 use datafusion::assert_batches_eq;
-use datafusion::datasource::file_format::parquet::ParquetFormatFactory;
+use datafusion::datasource::file_format::csv::CsvFormatFactory;
 use datafusion_proto::logical_plan::AsLogicalPlan;
 use datafusion_proto::protobuf::LogicalPlanNode;
 
@@ -39,17 +39,17 @@ async fn a_parquet_scan_survives_the_round_trip() {
 
 /// DataFusion serializes a Parquet scan itself, so the test above never
 /// reaches Ballista's codec. A file format does: only Ballista's codec writes
-/// which of its formats it used.
+/// which of its formats it used. Not Parquet: that is how an empty buffer reads.
 #[test]
 fn a_file_format_goes_through_ballistas_codec() {
     let mut bytes = Vec::new();
     codec()
-        .try_encode_file_format(&mut bytes, Arc::new(ParquetFormatFactory::new()))
+        .try_encode_file_format(&mut bytes, Arc::new(CsvFormatFactory::new()))
         .unwrap();
     let ballista = BallistaLogicalExtensionCodec::default();
     let ctx = TaskContext::default();
     for codec in [&codec() as &dyn LogicalExtensionCodec, &ballista] {
         let decoded = codec.try_decode_file_format(&bytes, &ctx).unwrap();
-        assert_eq!(decoded.get_ext(), "parquet");
+        assert_eq!(decoded.get_ext(), "csv");
     }
 }
