@@ -102,6 +102,8 @@ matches the code.
 | Extension point | Implemented in | Why |
 |---|---|---|
 | `ObjectStoreRegistry` (DataFusion) | `octopus-storage`, `StorageRegistry` | builds the store of an `s3://` bucket on first use from `[storage.s3]`, so that credentials come from the process and never from SQL, and chooses their source once, at process start; DataFusion's default registry knows only `file://` |
+| `LogicalExtensionCodec` (DataFusion) | `octopus-codec`, `OctopusLogicalCodec` | the place where Delta Lake tables join the logical plans on the wire (task 9.2); until then it passes every call to Ballista's codec |
+| `PhysicalExtensionCodec` (DataFusion) | `octopus-codec`, `OctopusPhysicalCodec` | the same for the physical plans that the scheduler sends to the executors |
 | `ConfigExtension`, `ExtensionOptions` (DataFusion) | `octopus-codec`, `OctopusOptions` | registers `octopus.user`, `octopus.role`, and `octopus.query_timeout`; Ballista drops a session option whose namespace the receiving process does not know |
 
 ## Decisions
