@@ -43,8 +43,10 @@ impl SpillSpace {
     /// to write to `spill_dir`, and the directory cannot be a mount point.
     ///
     /// Nothing else in `spill_dir` is touched: it may be shared with other
-    /// executors, or be the wrong directory. `executor_id` must be a plain
-    /// name, which `octopus-config` checks.
+    /// executors, or be the wrong directory. Two running executors must never
+    /// share an id and a `spill_dir`: the second one to start would delete the
+    /// files of the first, and nothing here detects that. `executor_id` must
+    /// be a plain name, which `octopus-config` checks.
     pub fn prepare(
         spill_dir: &Path,
         executor_id: &str,
