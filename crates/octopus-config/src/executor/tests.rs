@@ -46,6 +46,9 @@ fn the_full_file_is_read() {
     let text = FULL.replace("memory_pool_fraction = 0.5\n", "");
     let config = ExecutorConfig::from_toml(&text, Vec::new()).unwrap();
     assert_eq!(config.id.as_deref(), Some("exec-1"));
+    assert_eq!(config.cluster.bind_port, 50061);
+    assert_eq!(config.cluster.bind_grpc_port, 50062);
+    assert_eq!(config.cluster.bind_health_port, 50063);
     assert_eq!(config.resources.vcores, Some(4));
     assert_eq!(config.resources.memory_pool_size, Some(2_147_483_648));
     assert_eq!(config.data.job_data_ttl_secs, 43_200);
@@ -58,6 +61,8 @@ fn defaults_fill_a_minimal_file() {
     let config = ExecutorConfig::from_toml(MINIMAL, Vec::new()).unwrap();
     assert_eq!(config.id, None);
     assert_eq!(config.cluster.bind_port, 50051);
+    assert_eq!(config.cluster.bind_grpc_port, 50052);
+    assert_eq!(config.cluster.bind_health_port, 50053);
     assert_eq!(config.resources.vcores, None);
     assert_eq!(config.resources.memory_pool_fraction, None);
     assert_eq!(config.data.job_data_ttl_secs, 86_400);
@@ -83,6 +88,8 @@ fn bad_values_are_rejected_by_key() {
         ("cluster.scheduler_url", "http://"),
         ("cluster.scheduler_url", "http://:50050"),
         ("cluster.bind_port", "0"),
+        ("cluster.bind_grpc_port", "0"),
+        ("cluster.bind_health_port", "0"),
         ("resources.vcores", "0"),
         ("resources.memory_pool_fraction", "0.0"),
         ("resources.memory_pool_fraction", "1.5"),
@@ -96,6 +103,29 @@ fn bad_values_are_rejected_by_key() {
         let message = error(MINIMAL, &[(&var, value)]);
         let prefix = format!("configuration key `{key}`:");
         assert!(message.starts_with(&prefix), "{var}={value}: {message}");
+    }
+}
+
+/// Each case moves one port onto another one's default.
+#[test]
+fn two_equal_ports_name_both_keys() {
+    let cases = [
+        ("BIND_PORT", "50052", "bind_port`, `cluster.bind_grpc_port"),
+        (
+            "BIND_PORT",
+            "50053",
+            "bind_port`, `cluster.bind_health_port",
+        ),
+        (
+            "BIND_GRPC_PORT",
+            "50053",
+            "bind_grpc_port`, `cluster.bind_health_port",
+        ),
+    ];
+    for (var, port, both) in cases {
+        let message = error(MINIMAL, &[(&format!("OCTOPUS_CLUSTER_{var}"), port)]);
+        let both = format!("keys `cluster.{both}`");
+        assert!(message.contains(&both), "{var}={port}: {message}");
     }
 }
 
