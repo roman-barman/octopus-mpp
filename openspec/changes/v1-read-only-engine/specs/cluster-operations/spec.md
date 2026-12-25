@@ -30,7 +30,19 @@ The system SHALL provide a `octopus-executor` executable that registers with a s
 
 #### Scenario: Scheduler unreachable at startup
 - **WHEN** the executor starts and the scheduler is not reachable
-- **THEN** the executor retries registration for the configured connect timeout and exits with a non-zero status and a clear error if the timeout elapses
+- **THEN** the executor retries the connection for `cluster.connect_timeout_secs` and exits with a non-zero status and an error naming the scheduler's address if the timeout elapses
+
+#### Scenario: Connect timeout default and lower bound
+- **WHEN** an executor configuration does not set `cluster.connect_timeout_secs`, or sets it to 0
+- **THEN** the timeout is 60 seconds in the first case, and in the second the executor exits with a non-zero status before binding any port, with an error naming the key
+
+#### Scenario: Other directories in the spill directory
+- **WHEN** an executor starts and `spill_dir` contains directories other than its own
+- **THEN** it logs them and deletes none of them
+
+#### Scenario: Unsupported scheduler address rejected
+- **WHEN** `cluster.scheduler_url` uses `https://`, has no port, or has a path
+- **THEN** the executor exits with a non-zero status before binding any port, with an error naming `cluster.scheduler_url` and the accepted form `http://host:port`
 
 #### Scenario: Overlapping executor directories rejected
 - **WHEN** an executor configuration sets `spill_dir` equal to `work_dir`, or one inside the other
