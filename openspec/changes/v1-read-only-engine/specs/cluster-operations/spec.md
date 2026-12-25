@@ -81,6 +81,10 @@ Each process SHALL stop accepting new work on SIGTERM, finish or cancel in-fligh
 - **WHEN** an executor receives SIGTERM while running tasks
 - **THEN** it reports itself as stopping to the scheduler, finishes tasks that complete within the grace period, and exits with status 0
 
+#### Scenario: Executor stops cleanly right after its registration
+- **WHEN** an executor receives SIGTERM after the scheduler has accepted its registration and before its first successful heartbeat
+- **THEN** it stops like any registered executor: it reports itself as stopping to the scheduler, finishes tasks that complete within the grace period, and exits with status 0
+
 #### Scenario: Scheduler cancels queries on SIGTERM
 - **WHEN** the scheduler receives SIGTERM with queries running
 - **THEN** `/readyz` returns 503 immediately, running queries are cancelled with an error delivered to their clients, and the process exits within the grace period
