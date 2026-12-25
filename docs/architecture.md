@@ -107,6 +107,7 @@ matches the code.
 | `RuntimeProducer` (Ballista) | `octopus-executor`, `shared_runtime_producer` | gives every session the one `RuntimeEnv` of the process, with our object stores and spill directory; Ballista's own producer builds a new runtime per call, which would empty the footer cache for each request with tasks (design D7) |
 | `ConfigProducer` (Ballista) | `octopus-executor`, `settings` | registers `OctopusOptions` in the empty session configuration into which the executor decodes the options of a task |
 | `override_logical_codec`, `override_physical_codec` (Ballista's `ExecutorProcessConfig`) | `octopus-executor`, `settings` | installs our two codecs |
+| `ExecutorHealth` (Ballista) | `octopus-executor`, `process` | shares the heartbeat state with our `/readyz` |
 
 ## Decisions
 
