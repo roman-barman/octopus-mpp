@@ -11,18 +11,22 @@ publish = false
 axum.workspace = true
 ballista-core.workspace = true
 ballista-executor.workspace = true
+clap.workspace = true
 datafusion.workspace = true
 octopus-codec.workspace = true
 octopus-config.workspace = true
 octopus-storage.workspace = true
 rustix.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+ballista-scheduler.workspace = true
+datafusion-proto.workspace = true
+rustix = { workspace = true, features = ["process"] }
 tempfile.workspace = true
-tokio.workspace = true
 tower.workspace = true
 
 [lints]
