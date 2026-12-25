@@ -58,7 +58,8 @@ pub struct ClusterConfig {
     /// The IP address to listen on, not a name. A specific one is also the
     /// address that the scheduler and the other executors connect to, so they
     /// must be able to reach it. With `0.0.0.0` they use the one from which
-    /// this executor reaches the scheduler; `::` is refused.
+    /// this executor reaches the scheduler, which must be IPv4: in an IPv6
+    /// network set the executor's own IPv6 address. `::` is refused.
     /// Default: `"0.0.0.0"`.
     #[serde(default = "default_bind_host")]
     pub bind_host: String,

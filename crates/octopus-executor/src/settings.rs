@@ -62,7 +62,7 @@ pub fn ballista_config(
         executor_id: id.to_owned(),
         // The address that the cluster connects to. Without it the scheduler
         // takes the one that the registration comes from, which is right only
-        // for `0.0.0.0`.
+        // for `0.0.0.0` in an IPv4 network.
         external_host: (!address.is_unspecified()).then(|| host.clone()),
         bind_host: host,
         port: config.cluster.bind_port,
