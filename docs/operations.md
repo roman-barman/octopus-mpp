@@ -1,9 +1,10 @@
 # Operations guide
 
-How to configure and run octopus-mpp. The two binaries are still stubs: task
-group 3 of the OpenSpec change `v1-read-only-engine` starts them with the
-configuration described here, and task 3.7 adds how to run the reference
-stand. Until then the behavior below is the design of v1. Marks such as "D7"
+How to configure and run octopus-mpp. The executor runs with
+`octopus-executor --config executor.toml`; the scheduler's binary is still a
+stub until task 3.2 of the OpenSpec change `v1-read-only-engine`, and task 3.7
+adds how to run the reference stand. Until then the behavior of the scheduler
+below is the design of v1. Marks such as "D7"
 name a decision in `design.md` of that change.
 
 ## Configuration

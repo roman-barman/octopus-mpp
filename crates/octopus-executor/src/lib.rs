@@ -1,9 +1,10 @@
 //! The parts of the octopus-mpp executor process.
 //!
-//! One job: prepare what Ballista's executor is started with. The binary
-//! (`main.rs`) puts the parts together; they are a library so that each can be
-//! tested without a process.
+//! One job: start Ballista's executor with our storage, options, and codecs.
+//! The binary (`main.rs`) only reads the command line and the configuration;
+//! the parts are a library so that each can be tested without a process.
 //!
+//! - [`process`] puts the parts together and runs the executor;
 //! - [`health`] answers the probes of the orchestrator;
 //! - [`logging`] turns `[logging]` into log output;
 //! - [`settings`] turns the configuration into the settings of Ballista's
@@ -14,6 +15,7 @@
 
 pub mod health;
 pub mod logging;
+pub mod process;
 pub mod runtime;
 pub mod settings;
 pub mod spill;
