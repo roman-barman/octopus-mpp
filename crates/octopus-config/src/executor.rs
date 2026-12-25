@@ -55,7 +55,11 @@ pub struct ClusterConfig {
     /// Default: `60`.
     #[serde(default = "default_connect_timeout")]
     pub connect_timeout_secs: u16,
-    /// The address to listen on. Default: `"0.0.0.0"`.
+    /// The IP address to listen on, not a name. A specific one is also the
+    /// address that the scheduler and the other executors connect to, so they
+    /// must be able to reach it. With `0.0.0.0` they use the one from which
+    /// this executor reaches the scheduler; `::` is refused.
+    /// Default: `"0.0.0.0"`.
     #[serde(default = "default_bind_host")]
     pub bind_host: String,
     /// The port that serves shuffle and result data (Arrow Flight) to the

@@ -1,6 +1,6 @@
 //! The settings that Ballista's executor is started with.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,6 +25,10 @@ pub enum SettingsError {
     /// Ballista binds to an address and does not resolve names.
     #[error("configuration key `cluster.bind_host`: must be an IP address, not `{0}`")]
     BindHost(String),
+    /// The scheduler would take the source address of the registration, and
+    /// Ballista puts an IPv6 one into a URL without the brackets it needs.
+    #[error("configuration key `cluster.bind_host`: `::` does not work; use one IPv6 address")]
+    AllIpv6,
     /// Ballista takes the path as a string.
     #[error("configuration key `data.work_dir`: `{}` is not UTF-8", .0.display())]
     WorkDir(PathBuf),
@@ -58,7 +62,7 @@ pub fn ballista_config(
         executor_id: id.to_owned(),
         // The address that the cluster connects to. Without it the scheduler
         // takes the one that the registration comes from, which is right only
-        // when the executor listens on all addresses.
+        // for `0.0.0.0`.
         external_host: (!address.is_unspecified()).then(|| host.clone()),
         bind_host: host,
         port: config.cluster.bind_port,
@@ -96,8 +100,12 @@ fn session_config() -> SessionConfig {
 /// The address that all ports of the executor are opened on.
 pub(crate) fn bind_address(config: &ExecutorConfig) -> Result<IpAddr, SettingsError> {
     let host = &config.cluster.bind_host;
-    host.parse()
-        .map_err(|_| SettingsError::BindHost(host.clone()))
+    let refused = |_| SettingsError::BindHost(host.clone());
+    let address: IpAddr = host.parse().map_err(refused)?;
+    if address == IpAddr::V6(Ipv6Addr::UNSPECIFIED) {
+        return Err(SettingsError::AllIpv6);
+    }
+    Ok(address)
 }
 
 #[cfg(test)]
