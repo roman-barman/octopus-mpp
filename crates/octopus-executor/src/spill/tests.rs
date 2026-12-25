@@ -40,6 +40,17 @@ fn only_the_executors_own_leftovers_are_removed() {
     assert!(root.path().join("unrelated").exists());
 }
 
+#[test]
+fn directories_of_others_are_listed() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["exec-3", "exec-1", "exec-2"] {
+        fs::create_dir(root.path().join(name)).unwrap();
+    }
+    fs::write(root.path().join("file"), "x").unwrap();
+    let expected = ["exec-2", "exec-3"].map(|name| root.path().join(name));
+    assert_eq!(other_directories(root.path(), "exec-1").unwrap(), expected);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_is_replaced_and_its_target_kept() {

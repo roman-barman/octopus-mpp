@@ -75,6 +75,21 @@ impl SpillSpace {
     }
 }
 
+/// The directories in `spill_dir` that do not belong to `executor_id`, sorted:
+/// other executors use them, or a crash left them behind. This process cannot
+/// tell which, so it only logs them.
+pub fn other_directories(spill_dir: &Path, executor_id: &str) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(spill_dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() && entry.file_name() != executor_id {
+            found.push(entry.path());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
 /// The bytes that a process without special rights can still write to the file
 /// system of `path`. Asks the operating system about this very path, so it
 /// also works on tmpfs and network file systems, which Ballista's own
