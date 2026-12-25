@@ -2,7 +2,9 @@
 //!
 //! Every executor writes to its own `data.spill_dir/<executor id>/`. A crash
 //! leaves files there that nobody else removes, so the executor empties the
-//! directory when it starts.
+//! directory when it starts. That works only with a configured `id`: without
+//! one the executor gets a new id, and so a new directory, at every start, and
+//! what a crash left in the old directory stays.
 
 use std::fs;
 use std::io;
@@ -36,6 +38,9 @@ impl SpillSpace {
     /// Empties the executor's own directory, or creates it, and then measures
     /// the free space with `free_space`, which in production is
     /// [`free_space`]. Runs before the executor takes any task.
+    ///
+    /// The directory is removed and created again, so the process must be able
+    /// to write to `spill_dir`, and the directory cannot be a mount point.
     ///
     /// Nothing else in `spill_dir` is touched: it may be shared with other
     /// executors, or be the wrong directory. `executor_id` must be a plain
