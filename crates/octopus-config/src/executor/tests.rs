@@ -46,6 +46,7 @@ fn the_full_file_is_read() {
     let text = FULL.replace("memory_pool_fraction = 0.5\n", "");
     let config = ExecutorConfig::from_toml(&text, Vec::new()).unwrap();
     assert_eq!(config.id.as_deref(), Some("exec-1"));
+    assert_eq!(config.cluster.connect_timeout_secs, 120);
     assert_eq!(config.cluster.bind_port, 50061);
     assert_eq!(config.cluster.bind_grpc_port, 50062);
     assert_eq!(config.cluster.bind_health_port, 50063);
@@ -60,6 +61,7 @@ fn the_full_file_is_read() {
 fn defaults_fill_a_minimal_file() {
     let config = ExecutorConfig::from_toml(MINIMAL, Vec::new()).unwrap();
     assert_eq!(config.id, None);
+    assert_eq!(config.cluster.connect_timeout_secs, 60);
     assert_eq!(config.cluster.bind_port, 50051);
     assert_eq!(config.cluster.bind_grpc_port, 50052);
     assert_eq!(config.cluster.bind_health_port, 50053);
@@ -87,6 +89,17 @@ fn bad_values_are_rejected_by_key() {
         ("cluster.scheduler_url", "scheduler:50050"),
         ("cluster.scheduler_url", "http://"),
         ("cluster.scheduler_url", "http://:50050"),
+        ("cluster.scheduler_url", "https://scheduler:50050"),
+        ("cluster.scheduler_url", "http://scheduler"),
+        ("cluster.scheduler_url", "http://scheduler:"),
+        ("cluster.scheduler_url", "http://scheduler:0"),
+        ("cluster.scheduler_url", "http://scheduler:+50050"),
+        ("cluster.scheduler_url", "http://scheduler:50050/cluster"),
+        ("cluster.scheduler_url", "http://scheduler/x:50050"),
+        ("cluster.scheduler_url", "http://ann@scheduler:50050"),
+        ("cluster.scheduler_url", "http://::1:50050"),
+        ("cluster.connect_timeout_secs", "0"),
+        ("cluster.connect_timeout_secs", "65536"),
         ("cluster.bind_port", "0"),
         ("cluster.bind_grpc_port", "0"),
         ("cluster.bind_health_port", "0"),
@@ -103,6 +116,17 @@ fn bad_values_are_rejected_by_key() {
         let message = error(MINIMAL, &[(&var, value)]);
         let prefix = format!("configuration key `{key}`:");
         assert!(message.starts_with(&prefix), "{var}={value}: {message}");
+    }
+}
+
+#[test]
+fn the_scheduler_address_is_split_into_host_and_port() {
+    for host in ["scheduler", "10.0.0.1", "s_1.cluster-2.local", "[::1]"] {
+        let url = format!("http://{host}:50050");
+        let pairs = [("OCTOPUS_CLUSTER_SCHEDULER_URL", url.as_str())];
+        let config = ExecutorConfig::from_toml(MINIMAL, env(&pairs)).unwrap();
+        let address = config.cluster.scheduler_address().unwrap();
+        assert_eq!(address, (host.to_owned(), 50050));
     }
 }
 

@@ -102,6 +102,34 @@ What a client sees:
   empties its `work_dir`, and a page that needs it fails with an error naming
   the executor.
 
+### When an executor crashes
+
+A clean stop leaves nothing behind: the executor deletes its spill files and
+tells the scheduler. After a crash (`kill -9`, out of memory, power loss)
+neither happens, and the executor's `id` decides what follows.
+
+| | Without `id` (the default) | With `id` |
+|---|---|---|
+| Spill files of the crash | stay in `spill_dir` until someone deletes them | deleted at the next start with the same `id` |
+| Back in the cluster | at once, under a new id | when the scheduler has dropped the old entry, up to about 195 seconds; until then every start ends with an error |
+| Load after the return | at the same address the scheduler counts the executor twice for up to about 195 seconds, and may give it up to twice its tasks and so about twice its memory pool | as before |
+
+- **Without `id`**, watch the free space of `spill_dir`. The limit for spill
+  files is the space that is free when the executor starts, so leftovers lower
+  it. A `spill_dir` that is empty after every restart of the container, such as
+  a tmpfs mount, collects none, but a tmpfs keeps the files in memory. A
+  Kubernetes `emptyDir` survives a container that restarts in its pod.
+- **With `id`**, the restart policy must keep trying for longer than those 195
+  seconds. The id must stay the same across restarts: set `OCTOPUS_ID` for each
+  Compose service, or use the pod name of a Kubernetes StatefulSet. Two running
+  executors must never share an id: with a common `spill_dir` the second one
+  deletes the spill files of the first before the scheduler refuses it.
+- **Deleting a leftover directory.** At start-up the executor logs the other
+  directories in `spill_dir`; it deletes none, since they may belong to other
+  executors. Delete one only while no executor that uses this `spill_dir` is
+  running or starting. The scheduler's list of executors is not enough to tell:
+  an executor creates its directory before it registers.
+
 ### Scheduler reference
 
 The tables are generated from the doc comments in `crates/octopus-config`; do
@@ -220,7 +248,7 @@ Generated like the scheduler's.
 
 | Key | Default | Description |
 |---|---|---|
-| `id` | not set | A stable identifier shown in the monitoring API, logs, and metrics (`observability` spec); without it Ballista generates one per start. Letters, digits, `-`, and `_` only, because it names a directory. |
+| `id` | not set | A stable identifier shown in the monitoring API, logs, and metrics (`observability` spec); without it Ballista generates one per start. Two running executors must never share an id. What each choice means after a crash is in "When an executor crashes" of the operations guide. Letters, digits, `-`, and `_` only, because it names a directory. |
 
 #### `[cluster]`
 
@@ -230,7 +258,8 @@ cluster: Ballista serves the first two without authentication (D3).
 
 | Key | Default | Description |
 |---|---|---|
-| `scheduler_url` | required | The scheduler's cluster port, e.g. `http://scheduler:50050`. |
+| `scheduler_url` | required | The scheduler's cluster port as `http://host:port`, e.g. `http://scheduler:50050`. The connection is not encrypted, so `https://` is refused, as are a missing port and a path. |
+| `connect_timeout_secs` | `60` | How long a starting executor keeps trying to connect to the scheduler before it exits, from 1 to 65535. No effect once it is connected. |
 | `bind_host` | `"0.0.0.0"` | The address to listen on. |
 | `bind_port` | `50051` | The port that serves shuffle and result data (Arrow Flight) to the cluster; never published outside it. |
 | `bind_grpc_port` | `50052` | The port on which the scheduler hands this executor its tasks (Ballista gRPC); never published outside the cluster. |
@@ -253,7 +282,7 @@ cluster: Ballista serves the first two without authentication (D3).
 | Key | Default | Description |
 |---|---|---|
 | `work_dir` | required | The directory of shuffle and result files. It must belong to this executor alone and hold nothing else: every directory in it is deleted at shutdown, and earlier once unchanged for `job_data_ttl_secs`. |
-| `spill_dir` | required | The directory of spill files of sort and aggregation, which go to `spill_dir/<executor id>/`; that subdirectory is emptied at start-up. Must not overlap `work_dir`. |
+| `spill_dir` | required | The directory of spill files of sort and aggregation, which go to `spill_dir/<executor id>/`; that subdirectory is emptied at start-up, and no other is touched. Without an `id` the files of a crashed executor stay here until someone deletes them. Must not overlap `work_dir`. |
 | `job_data_ttl_secs` | `86400` | A job's data is removed from `work_dir` when this executor has not written to it for this long, even while the query still runs. Must exceed the longest query plus the scheduler's `cluster.result_retention_secs`, which the executor cannot check. |
 | `job_data_cleanup_interval_secs` | `3600` | How often the sweep runs; data may outlive the TTL by up to one interval. |
 

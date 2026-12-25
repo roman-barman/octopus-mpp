@@ -3,6 +3,7 @@ id = "exec-1"
 
 [cluster]
 scheduler_url = "http://scheduler:50050"
+connect_timeout_secs = 120
 bind_host = "127.0.0.1"
 bind_port = 50061
 bind_grpc_port = 50062
