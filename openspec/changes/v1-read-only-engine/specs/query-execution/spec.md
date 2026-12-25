@@ -90,11 +90,11 @@ The system SHALL return results identical to a single-node DataFusion reference 
 - **THEN** every result matches the reference
 
 ### Requirement: Concurrent queries
-The system SHALL execute queries from multiple sessions concurrently, sharing executor vcores, without one session's failure affecting another's query.
+The system SHALL execute queries from multiple sessions concurrently, sharing executor vcores, without one session's failure affecting another's query. Spill space is the exception in v1: the sessions of an executor share one spill limit, so while one query uses it up, another query that has to spill on that executor MAY fail with an error naming the limit.
 
 #### Scenario: Two sessions, one failing
 - **WHEN** two clients run queries at the same time and one query fails with a resource error
-- **THEN** the other query completes with the correct result
+- **THEN** the other query completes with the correct result, unless it had to spill while the shared spill limit was used up
 
 ### Requirement: EXPLAIN
 The system SHALL support `EXPLAIN` returning the logical and distributed physical plan, and `EXPLAIN ANALYZE` returning the plan with per-stage execution metrics.
