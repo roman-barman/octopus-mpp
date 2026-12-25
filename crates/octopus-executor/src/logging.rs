@@ -8,7 +8,7 @@ use tracing_subscriber::EnvFilter;
 pub enum LoggingError {
     /// `logging.level` is not a filter.
     #[error("configuration key `logging.level`: {0}")]
-    Level(#[from] tracing_subscriber::filter::ParseError),
+    Level(tracing_subscriber::filter::ParseError),
     /// Something in this process already receives the log events.
     #[error("cannot start logging: {0}")]
     Init(Box<dyn std::error::Error + Send + Sync>),
@@ -17,7 +17,7 @@ pub enum LoggingError {
 /// Sends the log events of this process, Ballista's included, to standard
 /// output. Call it once.
 pub fn init(config: &LoggingConfig) -> Result<(), LoggingError> {
-    let filter = EnvFilter::try_new(&config.level)?;
+    let filter = EnvFilter::try_new(&config.level).map_err(LoggingError::Level)?;
     let output = tracing_subscriber::fmt().with_env_filter(filter);
     match config.format {
         LogFormat::Json => output.json().try_init(),

@@ -69,8 +69,9 @@ pub struct LoggingConfig {
     /// key-value text. Default: `"text"`.
     pub format: LogFormat,
     /// A filter in `tracing` directive syntax: `info`, or
-    /// `info,octopus_gateway=debug` for a level per module.
-    /// Default: `"info"`.
+    /// `info,octopus_gateway=debug` for a level per module. The levels are
+    /// `off`, `error`, `warn`, `info`, `debug`, and `trace`. No spaces, and
+    /// a module always with its level. Default: `"info"`.
     pub level: String,
 }
 
@@ -168,11 +169,27 @@ impl StorageConfig {
 }
 
 impl LoggingConfig {
-    /// Rejects an empty filter, which would silently log nothing. The
-    /// directive syntax is not checked here: whoever installs the log
-    /// subscriber parses it with `EnvFilter::try_new` and fails at start-up.
+    /// Rejects a filter that would silently log almost nothing: an empty one,
+    /// and one with a word that is not a level. `EnvFilter` takes such a word
+    /// (`inof`, or `info` after a space) for the name of a module and drops
+    /// the events of all others. The rest of the syntax is not checked here:
+    /// whoever installs the log subscriber parses it with
+    /// `EnvFilter::try_new` and fails at start-up.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        non_empty("logging.level", &self.level)
+        const KEY: &str = "logging.level";
+        const LEVELS: [&str; 6] = ["off", "error", "warn", "info", "debug", "trace"];
+        non_empty(KEY, &self.level)?;
+        if self.level.contains(char::is_whitespace) {
+            return Err(invalid(&[KEY], "must not contain spaces"));
+        }
+        let is_level = |word: &str| LEVELS.iter().any(|level| level.eq_ignore_ascii_case(word));
+        for part in self.level.split(',') {
+            if !part.contains('=') && !is_level(part) {
+                let message = format!("`{part}` is not a level; a module needs one: `module=info`");
+                return Err(invalid(&[KEY], message));
+            }
+        }
+        Ok(())
     }
 }
 
