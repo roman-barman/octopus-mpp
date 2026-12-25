@@ -52,6 +52,34 @@ pub enum Role {
     Reader,
 }
 
+/// A text that names no [`Role`].
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("must be admin or reader, not '{0}'")]
+pub struct UnknownRole(String);
+
+/// The name of a role, as the configuration file spells it.
+impl From<Role> for &'static str {
+    fn from(role: Role) -> Self {
+        match role {
+            Role::Admin => "admin",
+            Role::Reader => "reader",
+        }
+    }
+}
+
+/// The reverse: the role with this name.
+impl TryFrom<&str> for Role {
+    type Error = UnknownRole;
+
+    fn try_from(name: &str) -> Result<Self, Self::Error> {
+        match name {
+            "admin" => Ok(Self::Admin),
+            "reader" => Ok(Self::Reader),
+            _ => Err(UnknownRole(name.to_owned())),
+        }
+    }
+}
+
 impl AuthConfig {
     /// An idle timeout of 1 s to 100 years; every user has a name of its
     /// own, without surrounding whitespace, and an Argon2id hash.

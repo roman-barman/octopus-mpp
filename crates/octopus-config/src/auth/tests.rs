@@ -1,5 +1,7 @@
 //! Tests of the `[auth]` section on its own.
 
+use std::collections::BTreeMap;
+
 use super::{AuthConfig, Role};
 use crate::ExposeSecret;
 
@@ -74,4 +76,17 @@ fn a_name_with_surrounding_whitespace_is_rejected() {
 fn an_endless_idle_timeout_is_rejected() {
     let message = error(&format!("idle_timeout_secs = {}", u64::MAX));
     assert!(message.contains("`auth.idle_timeout_secs`"), "{message}");
+}
+
+/// The names exist twice, here and in what `serde` derives for the file.
+#[test]
+fn a_role_has_the_same_name_in_text_and_in_the_configuration() {
+    for role in [Role::Admin, Role::Reader] {
+        let name: &str = role.into();
+        assert_eq!(Role::try_from(name), Ok(role));
+        let file: BTreeMap<String, Role> = toml::from_str(&format!("role = '{name}'")).unwrap();
+        assert_eq!(file["role"], role);
+    }
+    let error = Role::try_from("Admin").unwrap_err().to_string();
+    assert_eq!(error, "must be admin or reader, not 'Admin'");
 }

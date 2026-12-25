@@ -28,7 +28,7 @@ pub mod scheduler;
 #[cfg(test)]
 mod test_support;
 
-pub use auth::{AuthConfig, Role, UserConfig};
+pub use auth::{AuthConfig, Role, UnknownRole, UserConfig};
 pub use common::{LogFormat, LoggingConfig, MAX_SECS, S3Config, StorageConfig};
 pub use error::ConfigError;
 pub use executor::ExecutorConfig;

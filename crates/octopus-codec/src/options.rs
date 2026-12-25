@@ -59,7 +59,10 @@ impl ExtensionOptions for OctopusOptions {
     fn set(&mut self, key: &str, value: &str) -> Result<()> {
         match key {
             "user" => self.user = Some(value.to_owned()),
-            "role" => self.role = Some(parse_role(value)?),
+            "role" => match Role::try_from(value) {
+                Ok(role) => self.role = Some(role),
+                Err(error) => return config_err!("{ROLE} {error}"),
+            },
             "query_timeout" => self.query_timeout_secs = parse_timeout(value)?,
             _ => return config_err!("unknown option octopus.{key}"),
         }
@@ -77,7 +80,7 @@ impl ExtensionOptions for OctopusOptions {
             },
             ConfigEntry {
                 key: ROLE.to_owned(),
-                value: self.role.map(|role| role_name(role).to_owned()),
+                value: self.role.map(|role| <&str>::from(role).to_owned()),
                 description: "The role of the user, admin or reader (read-only)",
             },
             ConfigEntry {
@@ -86,23 +89,6 @@ impl ExtensionOptions for OctopusOptions {
                 description: "How long a query may run, e.g. 30s; 0s is no limit",
             },
         ]
-    }
-}
-
-/// The name of a role, as the configuration file spells it.
-fn role_name(role: Role) -> &'static str {
-    match role {
-        Role::Admin => "admin",
-        Role::Reader => "reader",
-    }
-}
-
-/// The reverse of [`role_name`].
-fn parse_role(value: &str) -> Result<Role> {
-    match value {
-        "admin" => Ok(Role::Admin),
-        "reader" => Ok(Role::Reader),
-        _ => config_err!("{ROLE} must be admin or reader, not '{value}'"),
     }
 }
 
