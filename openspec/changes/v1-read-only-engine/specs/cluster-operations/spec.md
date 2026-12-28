@@ -17,6 +17,18 @@ The system SHALL provide a `octopus-scheduler` executable that plans queries, co
 - **WHEN** the configuration file is missing a required field or contains an unknown key
 - **THEN** the process exits with a non-zero status and an error naming the offending key before binding any port
 
+#### Scenario: Address for the executors is required
+- **WHEN** a scheduler configuration does not set `cluster.external_host`, or sets it to a value with a scheme, a port, or a path
+- **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming the key
+
+#### Scenario: Executors report to the configured address
+- **WHEN** the scheduler sends a task to an executor
+- **THEN** the executor reports the status of the task to `cluster.external_host` and `cluster.bind_port` of that scheduler
+
+#### Scenario: Unsupported bind address rejected
+- **WHEN** `cluster.bind_host` of the scheduler is `::` or not an IP address
+- **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming the key
+
 #### Scenario: Inconsistent timeouts rejected
 - **WHEN** `http.statement_idle_timeout_secs` is not less than `cluster.result_retention_secs`
 - **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming both keys
@@ -73,6 +85,10 @@ Each process SHALL expose HTTP `/healthz` (liveness) and `/readyz` (readiness) e
 #### Scenario: Scheduler becomes ready
 - **WHEN** at least the configured minimum number of executors are registered
 - **THEN** `/readyz` returns HTTP 200
+
+#### Scenario: Minimum number of executors
+- **WHEN** a scheduler configuration does not set `cluster.min_ready_executors`, or sets it to 0
+- **THEN** the minimum is 1 in the first case, and in the second the scheduler exits with a non-zero status before binding any port, with an error naming the key
 
 ### Requirement: Graceful shutdown
 Each process SHALL stop accepting new work on SIGTERM, finish or cancel in-flight work within a configured grace period, and then exit.
