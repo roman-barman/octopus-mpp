@@ -18,7 +18,7 @@ The system SHALL provide a `octopus-scheduler` executable that plans queries, co
 - **THEN** the process exits with a non-zero status and an error naming the offending key before binding any port
 
 #### Scenario: Address for the executors is required
-- **WHEN** a scheduler configuration does not set `cluster.external_host`, or sets it to an empty value, a value with a scheme, a port, or a path, an IPv6 address without brackets, or an unspecified address (`0.0.0.0`, `[::]`)
+- **WHEN** a scheduler configuration does not set `cluster.external_host`, or sets it to anything but a host name, an IPv4 address, or an IPv6 address in brackets (so also to a value with a scheme, a port, a path, or whitespace), or to an unspecified address (`0.0.0.0`, `[::]`)
 - **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming the key
 
 #### Scenario: Executors report to the configured address
