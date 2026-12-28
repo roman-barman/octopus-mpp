@@ -18,12 +18,16 @@ The system SHALL provide a `octopus-scheduler` executable that plans queries, co
 - **THEN** the process exits with a non-zero status and an error naming the offending key before binding any port
 
 #### Scenario: Address for the executors is required
-- **WHEN** a scheduler configuration does not set `cluster.external_host`, or sets it to a value with a scheme, a port, or a path
+- **WHEN** a scheduler configuration does not set `cluster.external_host`, or sets it to an empty value, a value with a scheme, a port, or a path, an IPv6 address without brackets, or an unspecified address (`0.0.0.0`, `[::]`)
 - **THEN** the scheduler exits with a non-zero status before binding any port, with an error naming the key
 
 #### Scenario: Executors report to the configured address
 - **WHEN** the scheduler sends a task to an executor
-- **THEN** the executor reports the status of the task to `cluster.external_host` and `cluster.bind_port` of that scheduler
+- **THEN** the executor reports the status of the task to `cluster.external_host` of that scheduler and the port that it listens on, also when `cluster.bind_port` is 0
+
+#### Scenario: No REST API on the cluster port
+- **WHEN** a request for a path under `/api` arrives on the cluster port
+- **THEN** it is answered with HTTP 404, while `/healthz` and `/readyz` are served there
 
 #### Scenario: Unsupported bind address rejected
 - **WHEN** `cluster.bind_host` of the scheduler is `::` or not an IP address
